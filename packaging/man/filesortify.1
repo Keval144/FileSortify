@@ -1,0 +1,213 @@
+.TH FILESORTIFY 1 "December 2026" "FileSortify 0.2.0" "User Commands"
+.SH NAME
+filesortify \- calm, ultra-lightweight automatic file organizer daemon and CLI
+.SH SYNOPSIS
+.B filesortify
+[\fB\-\-config\fR \fIPATH\fR]
+[\fB\-\-journal\fR \fIPATH\fR]
+\fICOMMAND\fR [\fIOPTIONS\fR]
+.br
+.B filesortify\-tui
+[\fB\-\-config\fR \fIPATH\fR]
+[\fB\-\-journal\fR \fIPATH\fR]
+[\fB\-\-dir\fR \fIDIR\fR]...
+.SH DESCRIPTION
+.B filesortify
+organizes cluttered directories such as \fI~/Downloads\fR into balanced
+2\-level category folders (\fIImages/Photos\fR, \fIDocuments/PDF\fR,
+\fIArchives/TAR\fR, \fICode/Rust\fR, and more) without interrupting active
+downloads or wasting CPU and memory when idle.
+.PP
+Every candidate file must pass four safety gates before moving:
+.IP 1. 3
+\fBIgnore filter:\fR skips directories, symlinks/reparse points, dotfiles,
+reserved Windows device names, temp globs, and active download artifacts
+(\fB.crdownload\fR, \fB.part\fR, \fB.partial\fR, \fB.tmp\fR, \fB.temp\fR,
+\fB.download\fR, \fB.downloading\fR, \fB.opdownload\fR, \fB.aria2\fR,
+\fB.filepart\fR, \fB.!qb\fR, \fB.unfinished\fR).
+.IP 2. 3
+\fBCoarse interval tick:\fR sweeps run on a calm schedule (default
+\fB7m\fR; customizable via \fBs\fR, \fBm\fR, \fBh\fR, \fBd\fR), never inline
+on browser write events.
+.IP 3. 3
+\fBQuiet period & stability check:\fR requires files to be untouched for at
+least \fImin_age\fR (default \fB3m\fR) and, in \fBwatch\fR mode, unchanged
+in size and modification time across consecutive checks.
+.IP 4. 3
+\fBIn\-use lock check:\fR probes non\-blocking locks (Windows share\-mode
+probe / Unix \fBflock\fR via \fBFile::try_lock\fR) and defers locked files.
+.PP
+Files are never overwritten silently (default collision handling renames to
+\fIname (1).ext\fR, preserving compound extensions like \fB.tar.gz\fR), and
+every move is recorded in an append\-only JSONL undo journal.
+.SH GLOBAL OPTIONS
+.TP
+.BR \-\-config " " \fIPATH\fR
+Override the path to \fIconfig.toml\fR.
+.TP
+.BR \-\-journal " " \fIPATH\fR
+Override the path to \fIjournal.jsonl\fR.
+.TP
+.BR \-h ", " \-\-help
+Show command help and exit.
+.TP
+.BR \-V ", " \-\-version
+Show version information and exit.
+.SH COMMANDS
+.TP
+.BR init " [" \-\-force ]
+Write a starter \fIconfig.toml\fR with a \fB7m\fR sweep interval, \fB3m\fR
+quiet period, safe ignore lists, and 301 default rules across 68 2\-level
+categories. Use \fB\-\-force\fR to overwrite an existing config.
+.TP
+.BR run " [" \-\-dir " " \fIPATH\fR ]... " [" \-\-dry\-run "] [" \-\-json "] [" \-\-min\-age " " \fIDUR\fR ]
+Perform a single sweep. Ideal for one\-shot execution via
+\fBsystemd \-\-user\fR timers or Windows Task Scheduler (0 MB idle RAM).
+Uses \fImin_age\fR, ignore rules, and lock checks without requiring a prior
+daemon tick.
+.TP
+.BR watch " [" \-\-interval " " \fIDUR\fR ] " [" \-\-mode " " hybrid | timer ] " [" \-\-dir " " \fIPATH\fR ]... " [" \-\-dry\-run "] [" \-\-json "] [" \-\-max\-ticks " " \fIN\fR ]
+Run the headless background watchdog daemon.
+.RS
+.TP
+.B hybrid
+Non\-recursive OS watcher (\fBinotify\fR / \fBReadDirectoryChangesW\fR) marks
+changed filenames in a bounded O(1) dirty set and sleeps on a kernel
+\fBCondvar\fR until the next tick. Falls back cleanly to \fBtimer\fR mode on
+watcher failure or overflow.
+.TP
+.B timer
+Holds zero OS watch descriptors; sleeps until the next tick and performs one
+top\-level directory scan.
+.RE
+.TP
+.BR status " [" \-\-json ]
+Display active config path, mode, interval, quiet period, rule/category counts,
+latest undo batch, and per\-folder eligible/deferred counts.
+.TP
+.BR undo " [" \-\-batch " " \fIID\fR ] " [" \-\-dry\-run "] [" \-\-json ]
+Roll back the most recent move batch (or a specific batch ID) in reverse order.
+Refuses to overwrite if the original source path is already occupied.
+.TP
+.BR "rules list" " [" \-\-json ]
+List all configured extension rules grouped by destination category.
+.TP
+.BR "rules check" " " \fIFILENAME\fR " [" \-\-json ]
+Test how a filename would be classified or ignored without touching disk.
+Matches longest compound extension first (e.g. \fBpkg.tar.zst\fR before
+\fBtar.zst\fR and \fBzst\fR).
+.TP
+.BR "config check" " [" \-\-json ]
+Parse and validate \fIconfig.toml\fR (durations, globs, and safe relative
+destination paths).
+.TP
+.BR "service install" " [" \-\-interval " " \fIDUR\fR ] " [" \-\-mode " " timer | hybrid ]
+Install and enable a \fBsystemd \-\-user\fR timer/service (Linux) or Task
+Scheduler job (Windows). Defaults to \fBtimer\fR mode (0 MB idle RAM).
+.TP
+.B "service uninstall"
+Disable and remove the installed user service or scheduled task.
+.TP
+.BR "service status" " [" \-\-json ]
+Report backend type and active/installed state.
+.TP
+.BR completions " " \fISHELL\fR
+Generate shell completions for \fBbash\fR, \fBzsh\fR, \fBfish\fR,
+\fBpowershell\fR, or \fBelvish\fR.
+.SH INTERACTIVE TUI
+The optional \fBfilesortify\-tui\fR binary provides a lightweight
+\fBratatui\fR interface without adding any dependencies to the daemon:
+.TP
+.B "1 Preview"
+Live dry\-run table of moves and deferred/ignored files (\fBr\fR refresh,
+\fBs\fR sort now).
+.TP
+.B "2 Rules"
+Searchable rules browser and editor (\fB/\fR filter, \fBa\fR add, \fBe\fR edit,
+\fBd\fR delete, \fBw\fR save \fIconfig.toml\fR).
+.TP
+.B "3 Undo"
+Browse recorded batches and restore the selected batch (\fBu\fR).
+.TP
+.B "4 Status"
+Effective configuration, watched roots, and keybinding reference.
+.SH FILES
+.TP
+.I ~/.config/filesortify/config.toml
+User configuration on Linux (or \fI$XDG_CONFIG_HOME/filesortify/config.toml\fR;
+\fI%APPDATA%\eFileSortify\econfig\econfig.toml\fR on Windows).
+.TP
+.I ~/.local/state/filesortify/journal.jsonl
+Append\-only JSONL undo journal (or \fI$XDG_STATE_HOME/filesortify/journal.jsonl\fR;
+rotated automatically at 100 batches / 5 MiB).
+.TP
+.I $XDG_RUNTIME_DIR/filesortify.lock
+Single\-instance runtime lockfile preventing duplicate \fBwatch\fR daemons.
+.SH EXAMPLES
+Initialize default configuration and preview sorting safely:
+.PP
+.RS
+.nf
+filesortify init
+filesortify run \-\-dry\-run
+.fi
+.RE
+.PP
+Check how a compound archive or active download is classified:
+.PP
+.RS
+.nf
+filesortify rules check backup.tar.gz
+filesortify rules check movie.mp4.crdownload
+.fi
+.RE
+.PP
+Install a zero\-RAM idle 7\-minute background timer on Linux:
+.PP
+.RS
+.nf
+filesortify service install \-\-mode timer \-\-interval 7m
+.fi
+.RE
+.PP
+Run the foreground hybrid daemon with a custom 10\-minute interval:
+.PP
+.RS
+.nf
+filesortify watch \-\-mode hybrid \-\-interval 10m
+.fi
+.RE
+.PP
+Undo the latest batch after previewing it:
+.PP
+.RS
+.nf
+filesortify undo \-\-dry\-run
+filesortify undo
+.fi
+.RE
+.SH SIGNALS
+.TP
+.BR SIGINT ", " SIGTERM
+Gracefully stop \fBfilesortify watch\fR and release the instance lock.
+.TP
+.B SIGHUP
+Reload \fIconfig.toml\fR without restarting the daemon (Unix only).
+.SH EXIT STATUS
+.TP
+.B 0
+Command completed successfully.
+.TP
+.B 1
+Runtime, validation, lock contention, or I/O error.
+.TP
+.B 2
+Invalid command\-line arguments or flags.
+.SH SEE ALSO
+.BR systemctl (1),
+.BR systemd.timer (5),
+.BR schtasks (1)
+.SH AUTHOR
+Keval Kansagra <https://github.com/Keval144/FileSortify>
+.SH LICENSE
+MIT License. Copyright (c) 2026 Keval Kansagra.

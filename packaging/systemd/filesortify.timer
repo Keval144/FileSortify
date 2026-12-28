@@ -1,0 +1,11 @@
+[Unit]
+Description=Run FileSortify every 7 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=7min
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

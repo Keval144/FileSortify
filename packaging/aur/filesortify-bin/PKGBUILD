@@ -1,0 +1,21 @@
+# Maintainer: Keval Kansagra <141295232+Keval144@users.noreply.github.com>
+pkgname=filesortify-bin
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='Calm, ultra-lightweight automatic file organizer daemon and CLI'
+arch=('x86_64')
+url='https://github.com/Keval144/FileSortify'
+license=('MIT')
+provides=('filesortify')
+conflicts=('filesortify')
+source=("${pkgname}-${pkgver}.tar.gz::${url}/releases/download/v${pkgver}/filesortify-x86_64-unknown-linux-musl.tar.gz")
+sha256sums=('SKIP') # Replace with release checksum from SHA256SUMS.txt before pushing to AUR
+
+package() {
+  install -Dm755 "filesortify" "${pkgdir}/usr/bin/filesortify"
+  install -Dm644 "LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 "packaging/man/filesortify.1" "${pkgdir}/usr/share/man/man1/filesortify.1"
+  install -Dm644 "assets/icon.svg" "${pkgdir}/usr/share/icons/hicolor/scalable/apps/filesortify.svg"
+  install -Dm644 "packaging/systemd/filesortify.service" "${pkgdir}/usr/lib/systemd/user/filesortify.service"
+  install -Dm644 "packaging/systemd/filesortify.timer" "${pkgdir}/usr/lib/systemd/user/filesortify.timer"
+}

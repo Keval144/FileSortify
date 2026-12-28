@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="1024" height="1024" role="img" aria-label="v1-01: Refined Royal Blue Hero">
+<defs>
+
+  <filter id="dBig" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="22" stdDeviation="18" flood-color="#0f2557" flood-opacity="0.30"/>
+  </filter>
+  <filter id="dSoft" x="-25%" y="-25%" width="150%" height="150%">
+    <feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#0f2557" flood-opacity="0.22"/>
+  </filter>
+  <linearGradient id="sBack" x1="0%" y1="0%" x2="100%" y2="100%">
+    <stop offset="0%" stop-color="#3b6ef0"/>
+    <stop offset="100%" stop-color="#10256b"/>
+  </linearGradient>
+  <linearGradient id="sFront" x1="0%" y1="0%" x2="0%" y2="100%">
+    <stop offset="0%" stop-color="#5e92ff"/>
+    <stop offset="30%" stop-color="#2557e0"/>
+    <stop offset="100%" stop-color="#0f2361"/>
+  </linearGradient>
+  <linearGradient id="c1" x1="0%" y1="0%" x2="0%" y2="100%">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="100%" stop-color="#d4def0"/>
+  </linearGradient>
+  <linearGradient id="c2" x1="0%" y1="0%" x2="0%" y2="100%">
+    <stop offset="0%" stop-color="#ffb66e"/>
+    <stop offset="50%" stop-color="#ff7a2f"/>
+    <stop offset="100%" stop-color="#d9480f"/>
+  </linearGradient>
+  <linearGradient id="c3" x1="0%" y1="0%" x2="0%" y2="100%">
+    <stop offset="0%" stop-color="#e3d8ff"/>
+    <stop offset="55%" stop-color="#a78bfa"/>
+    <stop offset="100%" stop-color="#6d4ad6"/>
+  </linearGradient>
+  <linearGradient id="cCyan" x1="0%" y1="0%" x2="0%" y2="100%">
+    <stop offset="0%" stop-color="#8ce6ff"/>
+    <stop offset="55%" stop-color="#22b8f5"/>
+    <stop offset="100%" stop-color="#0b6fa8"/>
+  </linearGradient>
+
+</defs>
+
+  <rect width="512" height="512" rx="112" fill="#eef3fb"/>
+  <ellipse cx="268" cy="410" rx="150" ry="25" fill="#0f2557" opacity="0.16"/>
+  
+  <rect x="44" y="216" width="56" height="24" rx="12" fill="url(#c2)" filter="url(#dSoft)"/>
+  <rect x="62" y="262" width="42" height="24" rx="12" fill="url(#c3)" filter="url(#dSoft)"/>
+  <rect x="48" y="308" width="32" height="20" rx="10" fill="url(#cCyan)" opacity="0.92" filter="url(#dSoft)"/>
+
+  <g transform="translate(12,-4) rotate(-2 260 256)" filter="url(#dBig)">
+    <path d="M136 116 H224 C244 116 256 130 268 148 H398 C430 148 456 174 456 206 V348 C456 380 430 406 398 406 H136 C104 406 78 380 78 348 V174 C78 142 104 116 136 116 Z"
+          fill="url(#sBack)"/>
+    <path d="M136 128 H222 C238 128 248 138 260 156 H398 C422 156 444 176 444 200"
+          fill="none" stroke="#b3cfff" stroke-width="6" stroke-linecap="round" opacity="0.48"/>
+
+    <g filter="url(#dSoft)">
+      <rect x="122" y="156" width="92" height="126" rx="24" fill="url(#c1)"/>
+      <rect x="142" y="182" width="52" height="10" rx="5" fill="#94a3b8"/>
+      <rect x="142" y="204" width="36" height="10" rx="5" fill="#cbd5e1"/>
+
+      <rect x="222" y="140" width="98" height="142" rx="24" fill="url(#c2)"/>
+      <circle cx="254" cy="176" r="10" fill="#fef08a"/>
+      <path d="M238 212 Q266 184 302 212 Z" fill="#ffffff" opacity="0.92"/>
+
+      <rect x="328" y="162" width="90" height="120" rx="24" fill="url(#c3)"/>
+      <path d="M362 188 L390 204 L362 220 Z" fill="#ffffff"/>
+    </g>
+
+    <rect x="76" y="218" width="382" height="188" rx="48" fill="url(#sFront)"/>
+    <rect x="112" y="236" width="310" height="16" rx="8" fill="#c2d9ff" opacity="0.34"/>
+    
+    <rect x="166" y="302" width="202" height="28" rx="14" fill="url(#c1)"/>
+    <circle cx="198" cy="316" r="7" fill="url(#c2)"/>
+    <circle cx="226" cy="316" r="7" fill="url(#c3)"/>
+    <circle cx="254" cy="316" r="7" fill="url(#cCyan)"/>
+    <rect x="278" y="311" width="66" height="10" rx="5" fill="#cbd5e1"/>
+
+  </g>
+
+</svg>

@@ -1,0 +1,28 @@
+[package]
+name = "filesortify-tui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Optional lightweight terminal UI (ratatui) for FileSortify"
+
+[[bin]]
+name = "filesortify-tui"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+crossterm.workspace = true
+filesortify-core.workspace = true
+ratatui.workspace = true
+
+[dev-dependencies]
+filesortify-core = { path = "../core", features = ["test-util"] }
+tempfile.workspace = true

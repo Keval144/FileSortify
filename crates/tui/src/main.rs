@@ -1,0 +1,154 @@
+//! Binary entrypoint for `filesortify-tui`.
+
+use std::io;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use anyhow::Result;
+use clap::Parser;
+use crossterm::event::{self, Event, KeyCode, KeyEventKind};
+use crossterm::execute;
+use crossterm::terminal::{
+    disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
+};
+use filesortify_core::config::{config_path, Config};
+use filesortify_core::fs_real::{RealClock, StdFsAdapter};
+use filesortify_core::journal::journal_path;
+use filesortify_tui::app::{App, InputMode, Tab};
+use filesortify_tui::ui;
+use ratatui::backend::CrosstermBackend;
+use ratatui::Terminal;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "filesortify-tui",
+    version,
+    about = "Optional lightweight terminal UI for FileSortify"
+)]
+struct Cli {
+    /// Override path to config.toml
+    #[arg(long)]
+    config: Option<PathBuf>,
+
+    /// Override path to journal.jsonl
+    #[arg(long)]
+    journal: Option<PathBuf>,
+
+    /// Override watched directories (repeatable)
+    #[arg(long = "dir")]
+    dirs: Vec<PathBuf>,
+}
+
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+    let cfg_path = cli.config.unwrap_or_else(config_path);
+    let jnl_path = cli.journal.unwrap_or_else(journal_path);
+    let config = Config::load_or_default(&cfg_path)?;
+
+    let mut app = App::new(config, cfg_path, jnl_path, cli.dirs);
+    let fs_adapter = StdFsAdapter;
+    let clock = RealClock;
+    app.refresh(&fs_adapter, &clock);
+
+    enable_raw_mode()?;
+    let mut stdout = io::stdout();
+    execute!(stdout, EnterAlternateScreen)?;
+    let backend = CrosstermBackend::new(stdout);
+    let mut terminal = Terminal::new(backend)?;
+
+    let run_res = run_loop(&mut terminal, &mut app, fs_adapter, clock);
+
+    let _ = disable_raw_mode();
+    let _ = execute!(terminal.backend_mut(), LeaveAlternateScreen);
+    let _ = terminal.show_cursor();
+
+    run_res
+}
+
+fn run_loop(
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    app: &mut App,
+    fs: StdFsAdapter,
+    clock: RealClock,
+) -> Result<()> {
+    loop {
+        terminal.draw(|frame| ui::render(frame, app))?;
+
+        if !event::poll(Duration::from_millis(250))? {
+            continue;
+        }
+        let Event::Key(key) = event::read()? else {
+            continue;
+        };
+        if key.kind != KeyEventKind::Press {
+            continue;
+        }
+
+        match app.input_mode {
+            InputMode::Normal => match key.code {
+                KeyCode::Char('q') => app.should_quit = true,
+                KeyCode::Tab => app.tab = app.tab.next(),
+                KeyCode::BackTab => app.tab = app.tab.prev(),
+                KeyCode::Char('1') => app.tab = Tab::Preview,
+                KeyCode::Char('2') => app.tab = Tab::Rules,
+                KeyCode::Char('3') => app.tab = Tab::Undo,
+                KeyCode::Char('4') => app.tab = Tab::Status,
+                KeyCode::Down | KeyCode::Char('j') => app.move_down(),
+                KeyCode::Up | KeyCode::Char('k') => app.move_up(),
+                KeyCode::Char('r') => {
+                    app.refresh(&fs, &clock);
+                    app.status_message = "Refreshed preview and journal.".to_string();
+                }
+                KeyCode::Char('s') => app.sort_now(&fs, &clock),
+                KeyCode::Char('u') if app.tab == Tab::Undo => {
+                    app.undo_selected_batch(&fs, &clock);
+                }
+                KeyCode::Char('/') if app.tab == Tab::Rules => {
+                    app.input_mode = InputMode::FilterRules;
+                }
+                KeyCode::Char('a') if app.tab == Tab::Rules => {
+                    app.rule_input.clear();
+                    app.input_mode = InputMode::EditRule;
+                }
+                KeyCode::Char('e') if app.tab == Tab::Rules => {
+                    if let Some((ext, cat)) = app.filtered_rules.get(app.rule_selected) {
+                        app.rule_input = format!("{ext}={cat}");
+                        app.input_mode = InputMode::EditRule;
+                    }
+                }
+                KeyCode::Char('d') if app.tab == Tab::Rules => app.delete_selected_rule(),
+                KeyCode::Char('w') => app.save_config(),
+                _ => {}
+            },
+            InputMode::FilterRules => match key.code {
+                KeyCode::Esc | KeyCode::Enter => app.input_mode = InputMode::Normal,
+                KeyCode::Backspace => {
+                    app.rule_filter.pop();
+                    app.rebuild_filtered_rules();
+                }
+                KeyCode::Char(c) => {
+                    app.rule_filter.push(c);
+                    app.rebuild_filtered_rules();
+                }
+                _ => {}
+            },
+            InputMode::EditRule => match key.code {
+                KeyCode::Esc => {
+                    app.rule_input.clear();
+                    app.input_mode = InputMode::Normal;
+                }
+                KeyCode::Enter => app.apply_rule_input(),
+                KeyCode::Backspace => {
+                    app.rule_input.pop();
+                }
+                KeyCode::Char(c) => app.rule_input.push(c),
+                _ => {}
+            },
+        }
+
+        if app.should_quit {
+            break;
+        }
+    }
+    Ok(())
+}

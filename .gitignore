@@ -1,0 +1,39 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Python (legacy v0)
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Node / npm packaging
+node_modules/
+npm/**/*.tgz
+npm/**/bin/filesortify
+npm/**/bin/filesortify.exe
+
+# Arch / AUR build artifacts
+/pkg/
+/src/
+packaging/aur/*/pkg/
+packaging/aur/*/src/
+*.pkg.tar.*
+*.tar.gz
+*.zip
+
+# Local runtime / logs / test scratch
+*.log
+*.lock
+journal.jsonl
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*~

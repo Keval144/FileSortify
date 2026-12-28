@@ -1,0 +1,8 @@
+[Unit]
+Description=FileSortify one-shot folder sweep
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/filesortify run
+Nice=19
+IOSchedulingClass=idle

@@ -1,0 +1,9 @@
+{
+  "name": "@keval144/filesortify-linux-arm64",
+  "version": "0.2.0",
+  "description": "Prebuilt Linux ARM64 binary for filesortify",
+  "license": "MIT",
+  "os": ["linux"],
+  "cpu": ["arm64"],
+  "files": ["bin/filesortify"]
+}

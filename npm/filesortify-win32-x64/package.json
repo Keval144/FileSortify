@@ -1,0 +1,9 @@
+{
+  "name": "@keval144/filesortify-win32-x64",
+  "version": "0.2.0",
+  "description": "Prebuilt Windows x64 binary for filesortify",
+  "license": "MIT",
+  "os": ["win32"],
+  "cpu": ["x64"],
+  "files": ["bin/filesortify.exe"]
+}

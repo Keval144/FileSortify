@@ -1,0 +1,24 @@
+[package]
+name = "filesortify-watch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Low-overhead hybrid and timer deferred watchdog for FileSortify"
+
+[lints]
+workspace = true
+
+[dependencies]
+filesortify-core.workspace = true
+notify.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.3"
+
+[dev-dependencies]
+tempfile.workspace = true
