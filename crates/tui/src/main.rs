@@ -2,7 +2,7 @@
 
 use std::io;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use clap::Parser;
@@ -71,7 +71,13 @@ fn run_loop(
     fs: StdFsAdapter,
     clock: RealClock,
 ) -> Result<()> {
+    let mut last_refresh = Instant::now();
     loop {
+        if app.should_auto_refresh(last_refresh.elapsed()) {
+            app.refresh(&fs, &clock);
+            last_refresh = Instant::now();
+        }
+
         terminal.draw(|frame| ui::render(frame, app))?;
 
         if !event::poll(Duration::from_millis(250))? {
@@ -97,11 +103,16 @@ fn run_loop(
                 KeyCode::Up | KeyCode::Char('k') => app.move_up(),
                 KeyCode::Char('r') => {
                     app.refresh(&fs, &clock);
+                    last_refresh = Instant::now();
                     app.status_message = "Refreshed preview and journal.".to_string();
                 }
-                KeyCode::Char('s') => app.sort_now(&fs, &clock),
+                KeyCode::Char('s') => {
+                    app.sort_now(&fs, &clock);
+                    last_refresh = Instant::now();
+                }
                 KeyCode::Char('u') if app.tab == Tab::Undo => {
                     app.undo_selected_batch(&fs, &clock);
+                    last_refresh = Instant::now();
                 }
                 KeyCode::Char('/') if app.tab == Tab::Rules => {
                     app.input_mode = InputMode::FilterRules;

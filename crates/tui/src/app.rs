@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use filesortify_core::config::{expand_tilde, starter_toml, Config};
 use filesortify_core::duration::format_duration;
@@ -87,6 +88,9 @@ pub struct PreviewRow {
     /// Whether the move required collision renaming.
     pub collision_renamed: bool,
 }
+
+/// Default calm auto-refresh cadence for the live TUI preview and undo journal.
+pub const AUTO_REFRESH_INTERVAL: Duration = Duration::from_secs(2);
 
 /// Complete state of the TUI session.
 pub struct App {
@@ -202,6 +206,11 @@ impl App {
         if self.rule_selected >= self.filtered_rules.len() {
             self.rule_selected = self.filtered_rules.len().saturating_sub(1);
         }
+    }
+
+    /// Return whether the TUI should perform a silent background refresh.
+    pub fn should_auto_refresh(&self, elapsed: Duration) -> bool {
+        self.input_mode == InputMode::Normal && elapsed >= AUTO_REFRESH_INTERVAL
     }
 
     /// Re-run a non-mutating preview plan across all watched directories and reload journal batches.
@@ -559,5 +568,11 @@ mod tests {
         app.undo_selected_batch(&fs, &clock);
         assert!(fs.exists(&root.join("report.pdf")));
         assert_eq!(app.batches, [] as [JournalBatch; 0]);
+
+        // Auto-refresh triggers only in Normal mode once the interval elapses.
+        assert!(!app.should_auto_refresh(Duration::from_millis(500)));
+        assert!(app.should_auto_refresh(AUTO_REFRESH_INTERVAL));
+        app.input_mode = InputMode::EditRule;
+        assert!(!app.should_auto_refresh(AUTO_REFRESH_INTERVAL));
     }
 }
