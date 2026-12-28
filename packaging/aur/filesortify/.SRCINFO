@@ -1,6 +1,6 @@
 pkgbase = filesortify
 	pkgdesc = Calm, ultra-lightweight automatic file organizer daemon and CLI
-	pkgver = 0.2.0
+	pkgver = 0.2.1
 	pkgrel = 1
 	url = https://github.com/Keval144/FileSortify
 	arch = x86_64
@@ -9,7 +9,7 @@ pkgbase = filesortify
 	makedepends = cargo
 	provides = filesortify
 	conflicts = filesortify-bin
-	source = filesortify-0.2.0.tar.gz::https://github.com/Keval144/FileSortify/archive/refs/tags/v0.2.0.tar.gz
-	sha256sums = d2d264662aa6eacb8c602fdc41dd2e661ffaa24f172407f00125d5024e1fe17e
+	source = filesortify-0.2.1.tar.gz::https://github.com/Keval144/FileSortify/archive/refs/tags/v0.2.1.tar.gz
+	sha256sums = d3a1444e4a533e5889c20883047cff013268e367f5c215e8c2a9a4025ba95b1e
 
 pkgname = filesortify

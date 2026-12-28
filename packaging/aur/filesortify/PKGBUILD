@@ -10,7 +10,7 @@ makedepends=('cargo')
 provides=('filesortify')
 conflicts=('filesortify-bin')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('d2d264662aa6eacb8c602fdc41dd2e661ffaa24f172407f00125d5024e1fe17e')
+sha256sums=('d3a1444e4a533e5889c20883047cff013268e367f5c215e8c2a9a4025ba95b1e')
 
 prepare() {
   cd "FileSortify-${pkgver}"
