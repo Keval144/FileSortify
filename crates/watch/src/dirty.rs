@@ -123,11 +123,11 @@ mod tests {
         // Fourth unique item exceeds cap -> clears set & flags full rescan.
         q.insert(PathBuf::from("/dl/d.pdf"));
         assert!(q.needs_full_rescan());
-        assert!(q.is_empty());
+        assert_eq!(q.len(), 0);
 
         let batch = q.drain();
         assert!(batch.needs_full_rescan);
-        assert!(batch.paths.is_empty());
+        assert_eq!(batch.paths, HashSet::new());
         assert!(!q.needs_full_rescan());
     }
 }

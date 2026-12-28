@@ -462,7 +462,7 @@ mod tests {
             |_| false,
             |e| e.file_name == "aged.pdf",
         );
-        assert!(plan_unstable.moves.is_empty());
+        assert_eq!(plan_unstable.moves, [] as [PlannedMove; 0]);
         assert!(plan_unstable
             .skipped
             .iter()
@@ -540,7 +540,7 @@ mod tests {
             |_| false,
             |_| true,
         );
-        assert!(skipped.moves.is_empty());
+        assert_eq!(skipped.moves, [] as [PlannedMove; 0]);
         assert_eq!(skipped.skipped[0].reason, SkipReason::CollisionSkipped);
     }
 
