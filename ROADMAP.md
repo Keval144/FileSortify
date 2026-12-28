@@ -13,7 +13,7 @@ Goal: Evolve **FileSortify** from its legacy Python prototype into a **calm, ult
 | **Watchdog model** | **Hybrid lazy watcher + coarse timer** (with `timer`-only mode) | Zero busy polling, immune to download event storms, wakes only every 7 min by default |
 | **Download safety** | **4-gate check** (ignore list + interval + `min_age` + stability + lock check) | Guarantees files are **never** sorted immediately after finishing a download |
 | **Categories** | **Balanced 2-level taxonomy** (`Category/Subcategory`) | Specific enough to locate files quickly later without empty single-file clutter |
-| **License & Names** | **MIT License** · npm: `filesortify` (+ `@keval144/filesortify-*`) · AUR: `filesortify` / `filesortify-bin` | Checked available on npm & AUR on 2026-12-28 |
+| **License & Names** | **MIT License** · npm: `filesortify` (+ `@keeval/filesortify-*`) · AUR: `filesortify` / `filesortify-bin` | Checked available on npm & AUR on 2026-12-28 |
 
 ---
 
@@ -63,7 +63,7 @@ Goal: Evolve **FileSortify** from its legacy Python prototype into a **calm, ult
 - [x] `--dry-run` and `--json` support across operational commands.
 - [x] Windows `assets/icon.ico` embedding via `build.rs` (`winresource`).
 - [x] End-to-end CLI integration tests (`assert_cmd` + `tempfile`): dry-run, sort, idempotency, undo round-trip, compound & ignored extension checks.
-- [x] Run real idle RSS/CPU profiling on Linux and record verified `criterion` numbers in `README.md` (`2.9 MB` CLI, `2.6 MB` TUI, `~4.7 MiB` idle RSS, `0.0%` CPU, `~1.92 µs/file` `plan_sort`).
+- [x] Run real idle RSS/PSS/CPU profiling on Linux and record verified `criterion` numbers in `README.md` (`1.3 MB` CLI, `1.2 MB` TUI, `~1.42 MiB` PSS / `~3.34 MiB` RSS incl. shared glibc, `336 kB` heap, `0.0%` CPU).
 - [ ] Measure idle RSS/startup on Windows hardware.
 - [x] Add polished `filesortify(1)` man page ([`packaging/man/filesortify.1`](packaging/man/filesortify.1)) and install it in both AUR `PKGBUILD`s.
 
@@ -83,6 +83,6 @@ Goal: Evolve **FileSortify** from its legacy Python prototype into a **calm, ult
 
 Keep the core daemon completely headless so UI users pay the UI cost and CLI/daemon users pay zero.
 
-- [x] **Option A — TUI (`ratatui`, `crates/tui` -> `filesortify-tui`):** live dry-run preview table, searchable rules browser & editor (add/edit/delete/save `config.toml`), undo batch browser & rollback, status view. Separate `2.6 MB` binary with **0 bytes** added to `filesortify`.
+- [x] **Option A — TUI (`ratatui`, `crates/tui` -> `filesortify-tui`):** live dry-run preview table, searchable rules browser & editor (add/edit/delete/save `config.toml`), undo batch browser & rollback, status view. Separate `1.2 MB` binary with **0 bytes** added to `filesortify`.
 - [ ] **Option B — System tray (`tray-icon`):** optional future addition (pause/resume, "Sort Now", open config).
 - [ ] **Option C — Native lightweight GUI (`egui` or `iced`):** optional future addition reusing `assets/icon.png` / `icon.ico`. Avoid Electron.

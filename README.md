@@ -33,7 +33,7 @@ Inspired by automatic download categorization tools (like IDM), **FileSortify** 
   2. Coarse sweep interval tick (default `7m`).
   3. Quiet period (`min_age`, default `3m`) + `(size, mtime)` stability check across ticks in `watch` mode.
   4. Non-blocking in-use/lock check (Windows share-mode probe / Unix `File::try_lock`).
-- **Rich, balanced 2-level categories** — specific enough to find files quickly later without exploding into clutter (e.g. `Images/Photos`, `Images/PNG`, `Images/WebP`, `Images/Vector`, `Images/RAW`, `Videos/MKV`, `Videos/Subtitles`, `Audio/Lossless`, `Documents/PDF`, `Documents/Spreadsheets`, `Documents/eBooks`, `Data/Tabular`, `Data/Databases`, `Archives/TAR`, `Installers/Linux`, `Installers/Windows`, `Installers/Android`, `Code/Rust`, `Code/Python`, `Design/3D-CAD`, `Design/Diagrams`, `Fonts/Web`, `Security/Certificates`, `Web/Userscripts`, `Personal/Calendar-Contacts`, `Games/Packages`, `Torrents`, fallback `Miscellaneous`). Longest compound extensions (`pkg.tar.zst`, `tar.gz`, `user.js`) match first.
+- **Clean, broad categories** — 301 extensions mapped to **31 practical folders** (no overly niche sub-sub-buckets): `Archives/{ZIP,TAR,RAR,7z}`, `Disk Images`, `Images/{Photos,PNG,GIF,Vector,RAW,Design}`, `Videos`, `Videos/Subtitles`, `Audio`, `Documents/{PDF,Word,Spreadsheets,Presentations,Text,eBooks}`, `Data`, `Installers`, `Code`, `Web`, `Design`, `Fonts`, `Security`, `Personal`, `Games`, `Torrents`, fallback `Miscellaneous`. Longest compound extensions (`pkg.tar.zst`, `tar.gz`, `user.js`) match first.
 - **Safe, reversible operations** — `--dry-run`, `--json`, deterministic collision handling (`photo (1).jpg` or `skip`), cross-device `EXDEV` fallback (`copy + sync_all + atomic rename + remove`), lazy category `mkdir`, and append-only JSONL undo journal (`filesortify undo`).
 - **Cross-platform: Linux & Windows** — XDG / `%APPDATA%` paths, case-insensitive collision option, `systemd --user` units (including 0 MB idle RAM one-shot timer) and Windows Task Scheduler integration (`filesortify service`).
 - **Headless CLI-first Rust workspace** — zero `unsafe` code (`#![forbid(unsafe_code)]`), no async runtime bloat, pure `plan_sort()` decoupled from `Clock` and `FsAdapter` traits.
@@ -126,33 +126,34 @@ man -l packaging/man/filesortify.1
 
 ## Measured Resource Usage & Performance
 
-Measured on **Linux `7.3.9-arch1-1` x86_64** · **AMD Ryzen 5 5600H (12 threads)** · release build (`cargo build --release --workspace`, `lto = "thin"`, `strip = true`, `panic = "abort"`):
+Measured on **Linux `7.3.9-arch1-1` x86_64** · **AMD Ryzen 5 5600H (12 threads)** · release build (`cargo build --release --workspace`, `opt-level = "z"`, `lto = true`, `strip = true`, `panic = "abort"`, zero-regex glob matcher):
 
-| Metric | Measured Value | Notes |
-| --- | --- | --- |
-| `filesortify` binary (CLI + daemon) | **2.9 MB** | Stripped native ELF binary |
-| `filesortify-tui` binary (optional TUI) | **2.6 MB** | Separate crate; adds 0 bytes to daemon |
-| Cold startup (`--version`) | **3.21 ms** median | `3.09–3.55 ms` across 10 runs |
-| Cold startup (`rules check backup.tar.gz`) | **4.24 ms** median | `3.99–4.45 ms` across 10 runs |
-| Idle daemon RSS (`timer` mode, `7m`) | **4.67 MiB** (`4780 kB`) | `0.0%` CPU, 2 threads |
-| Idle daemon RSS (`hybrid` mode, `7m`) | **4.69 MiB** (`4800 kB`) | `0.0%` CPU, 3 threads (`notify` inotify) |
-| Idle RAM (`systemd --user` timer) | **0 MiB** | One-shot `filesortify run`; no resident process |
-| `plan_sort/100` (`criterion --quick`) | **191.04 µs** | `190.55–193.01 µs` (~523k files/s) |
-| `plan_sort/1,000` (`criterion --quick`) | **1.948 ms** | `1.945–1.957 ms` (~513k files/s) |
-| `plan_sort/10,000` (`criterion --quick`) | **19.250 ms** | `19.197–19.465 ms` (~519k files/s) |
+| Metric | Before (`globset`, thin LTO) | Now (zero-regex, `opt-level = "z"`, full LTO) | Notes |
+| --- | --- | --- | --- |
+| `filesortify` binary (CLI + daemon) | 2.9 MB | **1.3 MB** (−55%) | Stripped native ELF binary |
+| `filesortify-tui` binary (optional TUI) | 2.6 MB | **1.2 MB** (−54%) | Separate crate; adds 0 bytes to daemon |
+| Idle daemon `VmExe` (code mapped) | 2,308 kB | **920 kB** (−60%) | Eliminated `globset`/`regex-automata` |
+| Idle daemon `Pss` (proportional RAM) | 2.76 MiB (`2,826 kB`) | **1.42 MiB** (`1,450 kB`, −49%) | `hybrid`: `1,470 kB` (`1.44 MiB`) |
+| Idle daemon heap/stack (`Pss_Anon`) | 440 kB | **336 kB** (`timer`) / **356 kB** (`hybrid`) | Actual private heap & stack memory |
+| Idle daemon `VmRSS` (total mapped) | 4.68 MiB (`4,796 kB`) | **3.34 MiB** (`3,420 kB`, −29%) | Includes `~1.98 MiB` shared glibc pages |
+| Idle RAM (`systemd --user` timer) | 0 MiB | **0 MiB** | One-shot `filesortify run`; no resident process |
+| Idle CPU / threads | 0.0% | **0.0%** | `timer`: 2 threads · `hybrid`: 3 threads |
+| Cold startup (`--version`) | 3.21 ms | **3.29 ms** median | `3.09–3.56 ms` across 10 runs |
+| Cold startup (`rules check backup.tar.gz`) | 4.24 ms | **3.75 ms** median | `3.59–4.04 ms` across 10 runs |
+| `plan_sort/100` (`criterion --quick`) | 191.04 µs | **274.62 µs** | ~364k files/s |
+| `plan_sort/1,000` (`criterion --quick`) | 1.948 ms | **2.853 ms** | ~350k files/s |
+| `plan_sort/10,000` (`criterion --quick`) | 19.250 ms | **28.577 ms** | ~350k files/s |
 
 ### Known Performance Bottlenecks & Trade-Offs
 
-- **Pure planning (~1.92 µs/file, linear `O(N)`):**
-  - `DestIndex` clones its `HashSet<String>` and allocates normalized path keys (`to_string_lossy().replace('\\', "/")`) on collision checks.
-  - `RuleSet::match_filename` allocates a small `Vec<usize>` and `to_ascii_lowercase()` `String` per dot candidate; a stack buffer (like `is_ignored_extension` already uses) would eliminate those allocations.
-  - `plan_sort` clones `PathBuf`/`String` per entry for reporting and sorts entries for deterministic collision numbering.
+- **Size/RAM vs `plan_sort` speed (`opt-level = "z"` + zero-regex globs):** Cutting `globset`/`regex-automata` and optimizing for size slashed binary size by ~55% and `Pss` RAM by ~49%, while `plan_sort` moved from `1.92 µs/file` to `2.85 µs/file` (~350k files/s — still `< 0.3 ms` for 100 files and `< 3 ms` for 1,000 files).
+- **Remaining CPU allocations inside `plan_sort`:** `DestIndex` clones its `HashSet<String>` and allocates normalized path keys (`to_string_lossy().replace('\\', "/")`) on collision checks; `plan_sort` also clones `PathBuf`/`String` per entry for reporting and sorts entries for deterministic collision numbering.
 - **Real-world I/O (dominates CPU on large/network folders):**
   - `probe_existing_destinations` executes 1 `symlink_metadata` syscall per candidate file (plus extra probes only on collisions); cold caches or SMB/NFS shares dominate wall time.
   - `check_file_locked` performs `open` + `flock`/`share_mode(0)` + `close` on every eligible aged file.
   - `hybrid` mode caps the dirty set at `10,000` unique entries; massive archive extractions fall back to one top-level `readdir` on the next tick.
   - Cross-device moves (`EXDEV`) copy + `sync_all` + atomic rename + remove, bounded by disk throughput rather than O(1) rename.
-- **Binary size (`2.9 MB`):** Mostly `clap`/`clap_complete` and `globset` (pulls `regex-automata`); dropping those would shrink the binary further if sub-1 MB ever becomes a goal.
+- **Binary size (`1.3 MB`):** Dominated by `clap`/`clap_complete` and `toml`/`serde_json`; `globset` + `regex-automata` are already completely gone from non-dev dependencies.
 
 *(Windows RSS/startup and multi-platform release binaries have not been measured on Windows hardware yet.)*
 
@@ -162,12 +163,12 @@ Manifests are ready in [`npm/`](npm/) and [`packaging/aur/`](packaging/aur/) (na
 
 - **npm dry-run verified:** `npm pack --dry-run` in `npm/filesortify` succeeds cleanly (`772 B` tarball, `filesortify-0.2.0.tgz`).
 - **AUR syntax verified:** Both `PKGBUILD`s pass `bash -n` and install the binary, MIT license, icon, `systemd --user` units, and `filesortify(1)` man page.
-- **Not published to registries yet:** `npm` is not logged in locally and AUR packages aren't uploaded yet. Tag `v0.2.0` to trigger the GitHub Releases build workflow ([`.github/workflows/release.yml`](.github/workflows/release.yml)).
+- **Auth confirmed:** GitHub (`Keval144`, scopes incl. `workflow`) and npm (`keeval`) are logged in.
 
-Planned install commands once published:
+Install commands once published:
 
 - **Arch Linux (AUR):** `filesortify-bin` / `filesortify`
-- **npm / npx:** `filesortify` (with `@keval144/filesortify-{linux,win32}-{x64,arm64}` optional platform packages)
+- **npm / npx:** `filesortify` (with `@keeval/filesortify-{linux,win32}-{x64,arm64}` optional platform packages)
 - **Windows / Linux binaries:** GitHub Releases workflow ([`.github/workflows/release.yml`](.github/workflows/release.yml))
 
 ## Documentation

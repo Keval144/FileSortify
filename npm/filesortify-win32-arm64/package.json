@@ -1,5 +1,5 @@
 {
-  "name": "@keval144/filesortify-win32-arm64",
+  "name": "@keeval/filesortify-win32-arm64",
   "version": "0.2.0",
   "description": "Prebuilt Windows ARM64 binary for filesortify",
   "license": "MIT",

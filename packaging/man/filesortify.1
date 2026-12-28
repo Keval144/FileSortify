@@ -13,10 +13,10 @@ filesortify \- calm, ultra-lightweight automatic file organizer daemon and CLI
 [\fB\-\-dir\fR \fIDIR\fR]...
 .SH DESCRIPTION
 .B filesortify
-organizes cluttered directories such as \fI~/Downloads\fR into balanced
-2\-level category folders (\fIImages/Photos\fR, \fIDocuments/PDF\fR,
-\fIArchives/TAR\fR, \fICode/Rust\fR, and more) without interrupting active
-downloads or wasting CPU and memory when idle.
+organizes cluttered directories such as \fI~/Downloads\fR into clean,
+broad category folders (\fIArchives/ZIP\fR, \fIImages/Photos\fR,
+\fIDocuments/PDF\fR, \fIInstallers\fR, \fIData\fR, \fICode\fR, and more)
+without interrupting active downloads or wasting CPU and memory when idle.
 .PP
 Every candidate file must pass four safety gates before moving:
 .IP 1. 3
@@ -57,7 +57,7 @@ Show version information and exit.
 .TP
 .BR init " [" \-\-force ]
 Write a starter \fIconfig.toml\fR with a \fB7m\fR sweep interval, \fB3m\fR
-quiet period, safe ignore lists, and 301 default rules across 68 2\-level
+quiet period, safe ignore lists, and 301 default rules across 31 clean
 categories. Use \fB\-\-force\fR to overwrite an existing config.
 .TP
 .BR run " [" \-\-dir " " \fIPATH\fR ]... " [" \-\-dry\-run "] [" \-\-json "] [" \-\-min\-age " " \fIDUR\fR ]

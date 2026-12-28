@@ -4,7 +4,7 @@ FileSortify v2 is designed to ship as a **single native Rust binary per platform
 
 > **Pre-publish checklist:**
 > 1. [x] MIT `LICENSE` committed.
-> 2. [x] Verified availability on npm (`filesortify`, `@keval144/filesortify`) and AUR (`filesortify`, `filesortify-bin`) on 2026-12-28.
+> 2. [x] Verified availability on npm (`filesortify`, `@keeval/filesortify-*`) and AUR (`filesortify`, `filesortify-bin`) on 2026-12-28.
 > 3. [ ] Tag `v0.2.0` so CI builds reproducible archives and `SHA256SUMS.txt`, then fill checksums into `PKGBUILD` / `.SRCINFO`.
 
 ---
@@ -56,10 +56,10 @@ npm/
     "filesortify": "bin/filesortify.js"
   },
   "optionalDependencies": {
-    "@keval144/filesortify-linux-x64": "0.2.0",
-    "@keval144/filesortify-linux-arm64": "0.2.0",
-    "@keval144/filesortify-win32-x64": "0.2.0",
-    "@keval144/filesortify-win32-arm64": "0.2.0"
+    "@keeval/filesortify-linux-x64": "0.2.0",
+    "@keeval/filesortify-linux-arm64": "0.2.0",
+    "@keeval/filesortify-win32-x64": "0.2.0",
+    "@keeval/filesortify-win32-arm64": "0.2.0"
   }
 }
 ```
@@ -72,7 +72,7 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const pkg = `@keval144/filesortify-${process.platform}-${process.arch}`;
+const pkg = `@keeval/filesortify-${process.platform}-${process.arch}`;
 const binName = process.platform === "win32" ? "filesortify.exe" : "filesortify";
 
 let binPath;

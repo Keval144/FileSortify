@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const pkg = `@keval144/filesortify-${process.platform}-${process.arch}`;
+const pkg = `@keeval/filesortify-${process.platform}-${process.arch}`;
 const binName = process.platform === "win32" ? "filesortify.exe" : "filesortify";
 
 let binPath;

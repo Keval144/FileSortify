@@ -17,10 +17,10 @@
     "README.md"
   ],
   "optionalDependencies": {
-    "@keval144/filesortify-linux-x64": "0.2.0",
-    "@keval144/filesortify-linux-arm64": "0.2.0",
-    "@keval144/filesortify-win32-x64": "0.2.0",
-    "@keval144/filesortify-win32-arm64": "0.2.0"
+    "@keeval/filesortify-linux-x64": "0.2.0",
+    "@keeval/filesortify-linux-arm64": "0.2.0",
+    "@keeval/filesortify-win32-x64": "0.2.0",
+    "@keeval/filesortify-win32-arm64": "0.2.0"
   },
   "engines": {
     "node": ">=18"
