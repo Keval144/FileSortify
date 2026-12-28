@@ -124,6 +124,30 @@ fn dry_run_run_idempotency_and_undo_round_trip() {
 }
 
 #[test]
+fn global_dir_flag_works_with_and_without_subcommand() {
+    let tmp = TempDir::new().unwrap();
+    let dl = tmp.path().join("Downloads");
+    fs::create_dir_all(&dl).unwrap();
+    fs::write(dl.join("notes.pdf"), b"pdf").unwrap();
+
+    // `filesortify --dir <dl>` prints safe status + hint without mutating files.
+    cli()
+        .args(["--dir", dl.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Tip: run `filesortify run --dir"));
+    assert!(dl.join("notes.pdf").exists());
+
+    // `filesortify --dir <dl> status --json` works cleanly too.
+    cli()
+        .args(["--dir", dl.to_str().unwrap(), "status", "--json"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("notes.pdf").not())
+        .stdout(predicate::str::contains("watch_dirs"));
+}
+
+#[test]
 fn rules_check_handles_compound_and_ignored_extensions() {
     cli()
         .args(["rules", "check", "filesortify-0.2.0.pkg.tar.zst", "--json"])

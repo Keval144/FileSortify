@@ -542,7 +542,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "filesortify-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -560,7 +560,7 @@ dependencies = [
 
 [[package]]
 name = "filesortify-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "criterion",
  "directories",
@@ -574,7 +574,7 @@ dependencies = [
 
 [[package]]
 name = "filesortify-tui"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "filesortify-watch"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "filesortify-core",
  "notify",

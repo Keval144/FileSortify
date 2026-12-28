@@ -40,8 +40,12 @@ struct Cli {
     #[arg(long, global = true)]
     journal: Option<PathBuf>,
 
+    /// Override watched directories (repeatable)
+    #[arg(long = "dir", global = true)]
+    dirs: Vec<PathBuf>,
+
     #[command(subcommand)]
-    command: Commands,
+    command: Option<Commands>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -54,9 +58,6 @@ enum Commands {
     },
     /// Execute a single deferred sweep (safe one-shot; ideal for systemd timers / Task Scheduler)
     Run {
-        /// Override watched directories (repeatable)
-        #[arg(long = "dir")]
-        dirs: Vec<PathBuf>,
         /// Preview planned moves without modifying files
         #[arg(long)]
         dry_run: bool,
@@ -75,9 +76,6 @@ enum Commands {
         /// Override watchdog mode
         #[arg(long, value_enum)]
         mode: Option<ModeArg>,
-        /// Override watched directories (repeatable)
-        #[arg(long = "dir")]
-        dirs: Vec<PathBuf>,
         /// Preview planned moves without modifying files
         #[arg(long)]
         dry_run: bool,
@@ -88,6 +86,8 @@ enum Commands {
         #[arg(long)]
         max_ticks: Option<usize>,
     },
+    /// Launch the optional interactive terminal UI (filesortify-tui)
+    Tui,
     /// Show current configuration, watched folder summary, and last undo batch
     Status {
         /// Output machine-readable JSON
@@ -234,11 +234,25 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     let cfg_path = cli.config.clone().unwrap_or_else(config_path);
     let jnl_path = cli.journal.clone().unwrap_or_else(journal_path);
+    let dirs = cli.dirs;
 
-    match cli.command {
+    let Some(command) = cli.command else {
+        if dirs.is_empty() {
+            let mut cmd = Cli::command();
+            cmd.print_help()?;
+            println!();
+            return Ok(());
+        }
+        cmd_status(&cfg_path, &jnl_path, &dirs, false)?;
+        println!(
+            "\nTip: run `filesortify run --dir <DIR> --dry-run` to preview, `filesortify run --dir <DIR>` to sort, or `filesortify tui --dir <DIR>` for the TUI."
+        );
+        return Ok(());
+    };
+
+    match command {
         Commands::Init { force } => cmd_init(&cfg_path, force),
         Commands::Run {
-            dirs,
             dry_run,
             json,
             min_age,
@@ -246,7 +260,6 @@ fn main() -> Result<()> {
         Commands::Watch {
             interval,
             mode,
-            dirs,
             dry_run,
             json,
             max_ticks,
@@ -260,7 +273,8 @@ fn main() -> Result<()> {
             json,
             max_ticks,
         ),
-        Commands::Status { json } => cmd_status(&cfg_path, &jnl_path, json),
+        Commands::Tui => cmd_tui(&cfg_path, &jnl_path, &dirs),
+        Commands::Status { json } => cmd_status(&cfg_path, &jnl_path, &dirs, json),
         Commands::Undo {
             batch,
             dry_run,
@@ -486,16 +500,52 @@ fn cmd_watch(
     Ok(())
 }
 
-fn cmd_status(cfg_path: &Path, jnl_path: &Path, json: bool) -> Result<()> {
+fn cmd_tui(cfg_path: &Path, jnl_path: &Path, dirs: &[PathBuf]) -> Result<()> {
+    let bin_name = if cfg!(windows) {
+        "filesortify-tui.exe"
+    } else {
+        "filesortify-tui"
+    };
+    let sibling = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join(bin_name)))
+        .filter(|p| p.exists());
+    let target = sibling.unwrap_or_else(|| PathBuf::from(bin_name));
+
+    let mut cmd = std::process::Command::new(&target);
+    cmd.arg("--config").arg(cfg_path);
+    cmd.arg("--journal").arg(jnl_path);
+    for dir in dirs {
+        cmd.arg("--dir").arg(dir);
+    }
+
+    let status = cmd.status().with_context(|| {
+        format!(
+            "failed to launch {bin_name} (looked at {}). Install filesortify >= 0.2.1 or build with `cargo build --release -p filesortify-tui`",
+            target.display()
+        )
+    })?;
+    if !status.success() {
+        std::process::exit(status.code().unwrap_or(1));
+    }
+    Ok(())
+}
+
+fn cmd_status(cfg_path: &Path, jnl_path: &Path, dirs: &[PathBuf], json: bool) -> Result<()> {
     let cfg = Config::load_or_default(cfg_path)?;
     let rules = RuleSet::compile(&cfg.rules, &cfg.ignore)?;
     let batches = read_batches(jnl_path).unwrap_or_default();
     let fs_adapter = StdFsAdapter;
     let now = RealClock.now();
 
+    let roots: Vec<PathBuf> = if dirs.is_empty() {
+        cfg.watch.iter().map(|w| expand_tilde(&w.path)).collect()
+    } else {
+        dirs.to_vec()
+    };
+
     let mut watch_dirs = Vec::new();
-    for w in &cfg.watch {
-        let root = expand_tilde(&w.path);
+    for root in roots {
         if !root.exists() {
             watch_dirs.push(StatusDir {
                 path: root,

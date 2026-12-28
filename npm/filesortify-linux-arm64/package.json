@@ -1,9 +1,9 @@
 {
   "name": "@keeval/filesortify-linux-arm64",
-  "version": "0.2.0",
-  "description": "Prebuilt Linux ARM64 binary for filesortify",
+  "version": "0.2.1",
+  "description": "Prebuilt Linux ARM64 binaries for filesortify and filesortify-tui",
   "license": "MIT",
   "os": ["linux"],
   "cpu": ["arm64"],
-  "files": ["bin/filesortify"]
+  "files": ["bin/filesortify", "bin/filesortify-tui"]
 }

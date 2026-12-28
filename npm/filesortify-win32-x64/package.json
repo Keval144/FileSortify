@@ -1,9 +1,9 @@
 {
   "name": "@keeval/filesortify-win32-x64",
-  "version": "0.2.0",
-  "description": "Prebuilt Windows x64 binary for filesortify",
+  "version": "0.2.1",
+  "description": "Prebuilt Windows x64 binaries for filesortify and filesortify-tui",
   "license": "MIT",
   "os": ["win32"],
   "cpu": ["x64"],
-  "files": ["bin/filesortify.exe"]
+  "files": ["bin/filesortify.exe", "bin/filesortify-tui.exe"]
 }

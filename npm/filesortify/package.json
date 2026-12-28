@@ -1,26 +1,39 @@
 {
   "name": "filesortify",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Calm, ultra-lightweight automatic file organizer for Linux and Windows",
   "type": "module",
   "license": "MIT",
+  "keywords": [
+    "file-organizer",
+    "downloads",
+    "automation",
+    "watchdog",
+    "cli",
+    "tui",
+    "rust",
+    "cross-platform"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Keval144/FileSortify.git"
   },
+  "homepage": "https://github.com/Keval144/FileSortify",
   "bin": {
-    "filesortify": "bin/filesortify.js"
+    "filesortify": "bin/filesortify.js",
+    "filesortify-tui": "bin/filesortify-tui.js"
   },
   "files": [
     "bin/filesortify.js",
+    "bin/filesortify-tui.js",
     "LICENSE",
     "README.md"
   ],
   "optionalDependencies": {
-    "@keeval/filesortify-linux-x64": "0.2.0",
-    "@keeval/filesortify-linux-arm64": "0.2.0",
-    "@keeval/filesortify-win32-x64": "0.2.0",
-    "@keeval/filesortify-win32-arm64": "0.2.0"
+    "@keeval/filesortify-linux-x64": "0.2.1",
+    "@keeval/filesortify-linux-arm64": "0.2.1",
+    "@keeval/filesortify-win32-x64": "0.2.1",
+    "@keeval/filesortify-win32-arm64": "0.2.1"
   },
   "engines": {
     "node": ">=18"

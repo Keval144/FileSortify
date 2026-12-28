@@ -46,11 +46,11 @@ jobs:
 
       - name: Build release binary (cross)
         if: matrix.use_cross
-        run: cross build --release --locked --target ${{ matrix.target }} -p filesortify-cli
+        run: cross build --release --locked --target ${{ matrix.target }} -p filesortify-cli -p filesortify-tui
 
       - name: Build release binary (cargo)
         if: ${{ !matrix.use_cross }}
-        run: cargo build --release --locked --target ${{ matrix.target }} -p filesortify-cli
+        run: cargo build --release --locked --target ${{ matrix.target }} -p filesortify-cli -p filesortify-tui
 
       - name: Package tarball (Linux)
         if: matrix.archive == 'tar.gz'
@@ -58,6 +58,7 @@ jobs:
         run: |
           mkdir -p dist/pkg
           cp "target/${{ matrix.target }}/release/filesortify" dist/pkg/
+          cp "target/${{ matrix.target }}/release/filesortify-tui" dist/pkg/
           cp LICENSE README.md dist/pkg/
           cp -r packaging assets dist/pkg/
           tar -C dist/pkg -czf "dist/filesortify-${{ matrix.target }}.tar.gz" .
@@ -68,6 +69,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist/pkg | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/filesortify.exe" dist/pkg/
+          Copy-Item "target/${{ matrix.target }}/release/filesortify-tui.exe" dist/pkg/
           Copy-Item LICENSE, README.md dist/pkg/
           Compress-Archive -Path dist/pkg/* -DestinationPath "dist/filesortify-${{ matrix.target }}.zip"
 

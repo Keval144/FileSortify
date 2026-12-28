@@ -1,6 +1,6 @@
 # Maintainer: Keval Kansagra <141295232+Keval144@users.noreply.github.com>
 pkgname=filesortify-bin
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc='Calm, ultra-lightweight automatic file organizer daemon and CLI'
 arch=('x86_64')
@@ -13,6 +13,7 @@ sha256sums=('3aed6040ccd1401bd69096b452ff84377c0daf7f9ef74b0b01380ff57cecb241')
 
 package() {
   install -Dm755 "filesortify" "${pkgdir}/usr/bin/filesortify"
+  install -Dm755 "filesortify-tui" "${pkgdir}/usr/bin/filesortify-tui"
   install -Dm644 "LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
   install -Dm644 "packaging/man/filesortify.1" "${pkgdir}/usr/share/man/man1/filesortify.1"
   install -Dm644 "assets/icon.svg" "${pkgdir}/usr/share/icons/hicolor/scalable/apps/filesortify.svg"

@@ -14,6 +14,8 @@ node_modules/
 npm/**/*.tgz
 npm/**/bin/filesortify
 npm/**/bin/filesortify.exe
+npm/**/bin/filesortify-tui
+npm/**/bin/filesortify-tui.exe
 
 # Arch / AUR build artifacts
 /pkg/

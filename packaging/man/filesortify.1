@@ -1,11 +1,12 @@
-.TH FILESORTIFY 1 "December 2026" "FileSortify 0.2.0" "User Commands"
+.TH FILESORTIFY 1 "December 2026" "FileSortify 0.2.1" "User Commands"
 .SH NAME
 filesortify \- calm, ultra-lightweight automatic file organizer daemon and CLI
 .SH SYNOPSIS
 .B filesortify
 [\fB\-\-config\fR \fIPATH\fR]
 [\fB\-\-journal\fR \fIPATH\fR]
-\fICOMMAND\fR [\fIOPTIONS\fR]
+[\fB\-\-dir\fR \fIDIR\fR]...
+[\fICOMMAND\fR] [\fIOPTIONS\fR]
 .br
 .B filesortify\-tui
 [\fB\-\-config\fR \fIPATH\fR]
@@ -48,6 +49,12 @@ Override the path to \fIconfig.toml\fR.
 .BR \-\-journal " " \fIPATH\fR
 Override the path to \fIjournal.jsonl\fR.
 .TP
+.BR \-\-dir " " \fIDIR\fR
+Override watched directories (repeatable). Works before or after the
+subcommand (\fBrun\fR, \fBwatch\fR, \fBstatus\fR, \fBtui\fR). Running
+\fBfilesortify \-\-dir\fR \fIDIR\fR with no subcommand prints a safe
+read\-only status preview.
+.TP
 .BR \-h ", " \-\-help
 Show command help and exit.
 .TP
@@ -80,6 +87,10 @@ watcher failure or overflow.
 Holds zero OS watch descriptors; sleeps until the next tick and performs one
 top\-level directory scan.
 .RE
+.TP
+.B tui
+Launch the optional interactive terminal UI (\fBfilesortify\-tui\fR),
+forwarding \fB\-\-config\fR, \fB\-\-journal\fR, and \fB\-\-dir\fR.
 .TP
 .BR status " [" \-\-json ]
 Display active config path, mode, interval, quiet period, rule/category counts,

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon.png" alt="FileSortify Soft 3D Clay icon" width="128" height="128" />
+  <img src="https://raw.githubusercontent.com/Keval144/FileSortify/master/assets/icon.png" alt="FileSortify Soft 3D Clay icon" width="128" height="128" />
 </p>
 
 <h1 align="center">FileSortify</h1>
@@ -116,7 +116,8 @@ man -l packaging/man/filesortify.1
 | `filesortify init [--force]` | Write starter `config.toml` |
 | `filesortify run [--dir <p>] [--dry-run] [--json] [--min-age <d>]` | Single deferred sweep (ideal for timers) |
 | `filesortify watch [--interval <d>] [--mode hybrid\|timer] [--dry-run] [--json]` | Foreground headless watchdog daemon |
-| `filesortify status [--json]` | Show config, watched dirs, rule/category counts, latest batch |
+| `filesortify tui [--dir <p>]` | Launch the interactive terminal UI (`filesortify-tui`) |
+| `filesortify status [--dir <p>] [--json]` | Show config, watched dirs, rule/category counts, latest batch |
 | `filesortify undo [--batch <id>] [--dry-run] [--json]` | Roll back the latest or specified batch |
 | `filesortify rules list [--json]` | List rules grouped by category |
 | `filesortify rules check <filename> [--json]` | Test rule/ignore classification without touching disk |
