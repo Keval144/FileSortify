@@ -27,6 +27,7 @@ packaging/aur/*/src/
 # Local runtime / logs / test scratch
 *.log
 *.lock
+!Cargo.lock
 journal.jsonl
 
 # OS & editor files
