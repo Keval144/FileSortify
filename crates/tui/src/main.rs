@@ -14,7 +14,7 @@ use crossterm::terminal::{
 use filesortify_core::config::{config_path, Config};
 use filesortify_core::fs_real::{RealClock, StdFsAdapter};
 use filesortify_core::journal::journal_path;
-use filesortify_tui::app::{App, InputMode, Tab};
+use filesortify_tui::app::{App, InputMode, Tab, AUTO_REFRESH_INTERVAL};
 use filesortify_tui::ui;
 use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
@@ -72,23 +72,43 @@ fn run_loop(
     clock: RealClock,
 ) -> Result<()> {
     let mut last_refresh = Instant::now();
+    let mut needs_redraw = true;
     loop {
         if app.should_auto_refresh(last_refresh.elapsed()) {
-            app.refresh(&fs, &clock);
+            if app.refresh(&fs, &clock) {
+                needs_redraw = true;
+            }
             last_refresh = Instant::now();
         }
 
-        terminal.draw(|frame| ui::render(frame, app))?;
+        if needs_redraw {
+            terminal.draw(|frame| ui::render(frame, app))?;
+            needs_redraw = false;
+        }
 
-        if !event::poll(Duration::from_millis(250))? {
+        let poll_timeout = if app.input_mode == InputMode::Normal {
+            AUTO_REFRESH_INTERVAL
+                .saturating_sub(last_refresh.elapsed())
+                .max(Duration::from_millis(50))
+        } else {
+            Duration::from_secs(5)
+        };
+
+        if !event::poll(poll_timeout)? {
             continue;
         }
-        let Event::Key(key) = event::read()? else {
-            continue;
+        let key = match event::read()? {
+            Event::Key(key) => key,
+            Event::Resize(_, _) => {
+                needs_redraw = true;
+                continue;
+            }
+            _ => continue,
         };
         if key.kind != KeyEventKind::Press {
             continue;
         }
+        needs_redraw = true;
 
         match app.input_mode {
             InputMode::Normal => match key.code {

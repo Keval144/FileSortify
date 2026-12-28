@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use filesortify_core::config::{expand_tilde, starter_toml, Config};
 use filesortify_core::duration::format_duration;
@@ -77,7 +77,7 @@ pub enum InputMode {
 }
 
 /// Single flattened row shown in the Preview tab.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreviewRow {
     /// Filename only (for compact table display).
     pub file_name: String,
@@ -130,6 +130,10 @@ pub struct App {
     pub batch_selected: usize,
     /// Status banner message displayed in the footer.
     pub status_message: String,
+    /// Cached compiled rules so periodic auto-refresh avoids recompiling regex/globs.
+    cached_rules: Option<RuleSet>,
+    /// Last seen `(byte_len, mtime)` of `journal.jsonl` to skip redundant JSONL parses.
+    last_journal_meta: Option<(u64, SystemTime)>,
     /// Quit flag terminating the event loop.
     pub should_quit: bool,
 }
@@ -161,6 +165,8 @@ impl App {
             batches: Vec::new(),
             batch_selected: 0,
             status_message: "Ready — press r to refresh, s to sort now, q to quit.".to_string(),
+            cached_rules: None,
+            last_journal_meta: None,
             should_quit: false,
         };
         app.rebuild_filtered_rules();
@@ -213,14 +219,20 @@ impl App {
         self.input_mode == InputMode::Normal && elapsed >= AUTO_REFRESH_INTERVAL
     }
 
-    /// Re-run a non-mutating preview plan across all watched directories and reload journal batches.
-    pub fn refresh(&mut self, fs: &dyn FsAdapter, clock: &dyn Clock) {
-        let rules = match RuleSet::compile(&self.config.rules, &self.config.ignore) {
-            Ok(r) => r,
-            Err(err) => {
-                self.status_message = format!("Rule compile error: {err}");
-                return;
+    /// Re-run a non-mutating preview plan across all watched directories and reload journal batches
+    /// only when `journal.jsonl` metadata changed. Returns `true` if displayed data changed.
+    pub fn refresh(&mut self, fs: &dyn FsAdapter, clock: &dyn Clock) -> bool {
+        if self.cached_rules.is_none() {
+            match RuleSet::compile(&self.config.rules, &self.config.ignore) {
+                Ok(r) => self.cached_rules = Some(r),
+                Err(err) => {
+                    self.status_message = format!("Rule compile error: {err}");
+                    return true;
+                }
             }
+        }
+        let Some(rules) = self.cached_rules.as_ref() else {
+            return false;
         };
 
         let mut preview_cfg = self.config.clone();
@@ -241,14 +253,13 @@ impl App {
                 });
                 continue;
             };
-            let dests = probe_existing_destinations(&root, &entries, &rules, &preview_cfg, |p| {
-                fs.exists(p)
-            });
+            let dests =
+                probe_existing_destinations(&root, &entries, rules, &preview_cfg, |p| fs.exists(p));
             let plan: SortPlan = plan_sort(
                 &root,
                 &entries,
                 &dests,
-                &rules,
+                rules,
                 &preview_cfg,
                 now,
                 |p| fs.is_locked(p),
@@ -285,6 +296,10 @@ impl App {
             }
         }
 
+        let mut changed = rows != self.preview_rows
+            || move_count != self.preview_moves
+            || skip_count != self.preview_skipped;
+
         self.preview_rows = rows;
         self.preview_moves = move_count;
         self.preview_skipped = skip_count;
@@ -292,18 +307,31 @@ impl App {
             self.preview_selected = self.preview_rows.len().saturating_sub(1);
         }
 
-        match read_batches(&self.journal_path) {
-            Ok(mut list) => {
-                list.reverse();
-                self.batches = list;
-                if self.batch_selected >= self.batches.len() {
-                    self.batch_selected = self.batches.len().saturating_sub(1);
+        let current_jnl_meta = fs::metadata(&self.journal_path)
+            .ok()
+            .and_then(|m| m.modified().ok().map(|t| (m.len(), t)));
+
+        if current_jnl_meta != self.last_journal_meta || current_jnl_meta.is_none() {
+            match read_batches(&self.journal_path) {
+                Ok(mut list) => {
+                    list.reverse();
+                    if list != self.batches {
+                        changed = true;
+                    }
+                    self.batches = list;
+                    self.last_journal_meta = current_jnl_meta;
+                    if self.batch_selected >= self.batches.len() {
+                        self.batch_selected = self.batches.len().saturating_sub(1);
+                    }
+                }
+                Err(err) => {
+                    self.status_message = format!("Journal read error: {err}");
+                    changed = true;
                 }
             }
-            Err(err) => {
-                self.status_message = format!("Journal read error: {err}");
-            }
         }
+
+        changed
     }
 
     /// Execute eligible moves right now (respecting `min_age`, ignore list, locks, and journal).
@@ -404,6 +432,7 @@ impl App {
         }
         self.config = candidate;
         self.config_dirty = true;
+        self.cached_rules = None;
         self.rule_input.clear();
         self.input_mode = InputMode::Normal;
         self.rebuild_filtered_rules();
@@ -417,6 +446,7 @@ impl App {
         };
         self.config.rules.remove(&ext);
         self.config_dirty = true;
+        self.cached_rules = None;
         self.rebuild_filtered_rules();
         self.status_message = format!("Removed rule for .{ext} (press w to save config.toml)");
     }
