@@ -79,10 +79,10 @@ Goal: Evolve **FileSortify** from its legacy Python prototype into a **calm, ult
 
 ---
 
-## Phase 5 — Optional Lightweight UI (Option A Implemented)
+## Phase 5 — Optional Lightweight UI ✅
 
 Keep the core daemon completely headless so UI users pay the UI cost and CLI/daemon users pay zero.
 
 - [x] **Option A — TUI (`ratatui`, `crates/tui` -> `filesortify-tui`):** live dry-run preview table, searchable rules browser & editor (add/edit/delete/save `config.toml`), undo batch browser & rollback, status view. Separate `1.2 MB` binary with **0 bytes** added to `filesortify`.
-- [ ] **Option B — System tray (`tray-icon`):** optional future addition (pause/resume, "Sort Now", open config).
-- [ ] **Option C — Native lightweight GUI (`egui` or `iced`):** optional future addition reusing `assets/icon.png` / `icon.ico`. Avoid Electron.
+- [x] **Option B — System tray (`tray-icon`, `crates/tray` -> `filesortify-tray`):** pause/resume background sweeps, "Sort Now", open config, embedded `assets/icon-96.png` tray icon. Separate crate with **0 bytes** added to `filesortify`.
+- [x] **Option C — Native lightweight GUI (`eframe`/`egui`, `crates/gui` -> `filesortify-gui`):** Preview / Rules / Undo / Status tabs reusing `assets/icon.png` as window & header icon. Zero Electron, separate crate with **0 bytes** added to `filesortify`.

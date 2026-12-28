@@ -9,10 +9,12 @@ Instructions for AI coding agents working in **FileSortify**.
   - `crates/watch` (`filesortify-watch`): bounded O(1) `DirtyQueue`, `InstanceLock`, `SweepEngine`, and zero-busy-poll `hybrid` / `timer` watchdog loop.
   - `crates/cli` (`filesortify-cli`): headless `filesortify` binary (`init`, `run`, `watch`, `status`, `undo`, `rules`, `config`, `service`, `completions`).
   - `crates/tui` (`filesortify-tui`): optional lightweight `ratatui` TUI (adds zero dependencies/bytes to `filesortify`).
+  - `crates/tray` (`filesortify-tray`): optional lightweight `tray-icon` system tray (pause/resume, Sort Now, open config; adds zero dependencies/bytes to `filesortify`).
+  - `crates/gui` (`filesortify-gui`): optional lightweight native `eframe`/`egui` GUI reusing `assets/icon.png` (adds zero dependencies/bytes to `filesortify`).
 - **Man page:** `packaging/man/filesortify.1` (`groff -ww` clean, installed by AUR `PKGBUILD`s).
 - **Legacy Python removed:** `FileOrganizer.py` and `FileSortify.py` were removed at user request; old commits remain in git history.
 - **Packaging templates checked in (not yet published to registries):** `.github/workflows/`, `packaging/systemd/`, `packaging/aur/`, `packaging/man/`, and `npm/`.
-- **Optional UI (Phase 5):** Option A (`filesortify-tui`) implemented; Option B (tray) and Option C (native GUI) remain optional and unimplemented.
+- **Optional UI (Phase 5):** Option A (`filesortify-tui`), Option B (`filesortify-tray`), and Option C (`filesortify-gui`) are all implemented as separate optional workspace crates.
 
 ## Hard Product Invariants (Never Violate)
 

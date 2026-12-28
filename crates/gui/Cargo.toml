@@ -1,0 +1,28 @@
+[package]
+name = "filesortify-gui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Optional lightweight native GUI (egui/eframe) for FileSortify"
+
+[[bin]]
+name = "filesortify-gui"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+eframe.workspace = true
+filesortify-core.workspace = true
+png.workspace = true
+
+[dev-dependencies]
+filesortify-core = { path = "../core", features = ["test-util"] }
+tempfile.workspace = true
