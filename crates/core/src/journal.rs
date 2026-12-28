@@ -253,7 +253,7 @@ fn rotate_if_needed(path: &Path, max_batches: usize, max_bytes: u64) -> Result<(
         let estimated: usize = kept
             .iter()
             .flat_map(|b| &b.entries)
-            .map(|e| serde_json::to_string(e).map(|s| s.len() + 1).unwrap_or(0))
+            .map(|e| serde_json::to_string(e).map_or(0, |s| s.len() + 1))
             .sum();
         if estimated as u64 <= max_bytes {
             break;
