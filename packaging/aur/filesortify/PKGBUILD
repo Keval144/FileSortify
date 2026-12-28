@@ -10,7 +10,7 @@ makedepends=('cargo')
 provides=('filesortify')
 conflicts=('filesortify-bin')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('SKIP') # Replace with real checksum before pushing to AUR
+sha256sums=('d2d264662aa6eacb8c602fdc41dd2e661ffaa24f172407f00125d5024e1fe17e')
 
 prepare() {
   cd "FileSortify-${pkgver}"

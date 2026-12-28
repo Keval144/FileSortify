@@ -135,7 +135,8 @@ Measured on **Linux `7.3.9-arch1-1` x86_64** · **AMD Ryzen 5 5600H (12 threads)
 | Idle daemon `VmExe` (code mapped) | 2,308 kB | **920 kB** (−60%) | Eliminated `globset`/`regex-automata` |
 | Idle daemon `Pss` (proportional RAM) | 2.76 MiB (`2,826 kB`) | **1.42 MiB** (`1,450 kB`, −49%) | `hybrid`: `1,470 kB` (`1.44 MiB`) |
 | Idle daemon heap/stack (`Pss_Anon`) | 440 kB | **336 kB** (`timer`) / **356 kB** (`hybrid`) | Actual private heap & stack memory |
-| Idle daemon `VmRSS` (total mapped) | 4.68 MiB (`4,796 kB`) | **3.34 MiB** (`3,420 kB`, −29%) | Includes `~1.98 MiB` shared glibc pages |
+| Idle daemon `VmRSS` (**static `musl` release binary**, `hybrid`) | — | **1.48 MiB** (`1,516 kB`) | **`228 kB` (`0.22 MiB`) heap+stack**, `8 kB` `VmLib` |
+| Idle daemon `VmRSS` (glibc dev build, `timer` / `hybrid`) | 4.68 MiB (`4,796 kB`) | **3.34 / 3.36 MiB** (−29%) | Includes `~1.98 MiB` shared glibc pages |
 | Idle RAM (`systemd --user` timer) | 0 MiB | **0 MiB** | One-shot `filesortify run`; no resident process |
 | Idle CPU / threads | 0.0% | **0.0%** | `timer`: 2 threads · `hybrid`: 3 threads |
 | Cold startup (`--version`) | 3.21 ms | **3.29 ms** median | `3.09–3.56 ms` across 10 runs |

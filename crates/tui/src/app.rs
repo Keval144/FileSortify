@@ -558,6 +558,6 @@ mod tests {
 
         app.undo_selected_batch(&fs, &clock);
         assert!(fs.exists(&root.join("report.pdf")));
-        assert!(app.batches.is_empty());
+        assert_eq!(app.batches, [] as [JournalBatch; 0]);
     }
 }

@@ -9,7 +9,7 @@ license=('MIT')
 provides=('filesortify')
 conflicts=('filesortify')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/releases/download/v${pkgver}/filesortify-x86_64-unknown-linux-musl.tar.gz")
-sha256sums=('SKIP') # Replace with release checksum from SHA256SUMS.txt before pushing to AUR
+sha256sums=('3aed6040ccd1401bd69096b452ff84377c0daf7f9ef74b0b01380ff57cecb241')
 
 package() {
   install -Dm755 "filesortify" "${pkgdir}/usr/bin/filesortify"
