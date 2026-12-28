@@ -158,19 +158,16 @@ Measured on **Linux `7.3.9-arch1-1` x86_64** · **AMD Ryzen 5 5600H (12 threads)
 
 *(Windows RSS/startup and multi-platform release binaries have not been measured on Windows hardware yet.)*
 
-## Pre-Publish Status
+## Installation & Release Status
 
-Manifests are ready in [`npm/`](npm/) and [`packaging/aur/`](packaging/aur/) (name availability checked against npm and AUR on 2026-12-28):
-
-- **npm dry-run verified:** `npm pack --dry-run` in `npm/filesortify` succeeds cleanly (`772 B` tarball, `filesortify-0.2.0.tgz`).
-- **AUR syntax verified:** Both `PKGBUILD`s pass `bash -n` and install the binary, MIT license, icon, `systemd --user` units, and `filesortify(1)` man page.
-- **Auth confirmed:** GitHub (`Keval144`, scopes incl. `workflow`) and npm (`keeval`) are logged in.
-
-Install commands once published:
-
-- **Arch Linux (AUR):** `filesortify-bin` / `filesortify`
-- **npm / npx:** `filesortify` (with `@keeval/filesortify-{linux,win32}-{x64,arm64}` optional platform packages)
-- **Windows / Linux binaries:** GitHub Releases workflow ([`.github/workflows/release.yml`](.github/workflows/release.yml))
+- **npm / npx (Published `v0.2.0`):**
+  ```bash
+  npx filesortify run --dry-run
+  npm install -g filesortify
+  ```
+  *(Uses `@keeval/filesortify-{linux,win32}-{x64,arm64}` optional platform packages — no Rust toolchain required.)*
+- **GitHub Releases (Published `v0.2.0`):** Prebuilt binaries + `SHA256SUMS.txt` at [github.com/Keval144/FileSortify/releases/tag/v0.2.0](https://github.com/Keval144/FileSortify/releases/tag/v0.2.0).
+- **Arch Linux (AUR — ready to push):** Verified `PKGBUILD`s + `.SRCINFO` with `v0.2.0` SHA-256 checksums are in [`packaging/aur/`](packaging/aur/) (`filesortify-bin` and `filesortify`). Includes the `filesortify(1)` man page, icon, and `systemd --user` units.
 
 ## Documentation
 
