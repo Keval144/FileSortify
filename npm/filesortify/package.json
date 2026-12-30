@@ -1,6 +1,6 @@
 {
   "name": "filesortify",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Calm, ultra-lightweight automatic file organizer for Linux and Windows",
   "type": "module",
   "license": "MIT",
@@ -30,10 +30,10 @@
     "README.md"
   ],
   "optionalDependencies": {
-    "@keeval/filesortify-linux-x64": "0.2.1",
-    "@keeval/filesortify-linux-arm64": "0.2.1",
-    "@keeval/filesortify-win32-x64": "0.2.1",
-    "@keeval/filesortify-win32-arm64": "0.2.1"
+    "@keeval/filesortify-linux-x64": "0.2.2",
+    "@keeval/filesortify-linux-arm64": "0.2.2",
+    "@keeval/filesortify-win32-x64": "0.2.2",
+    "@keeval/filesortify-win32-arm64": "0.2.2"
   },
   "engines": {
     "node": ">=18"

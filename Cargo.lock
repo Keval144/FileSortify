@@ -1168,7 +1168,7 @@ dependencies = [
 
 [[package]]
 name = "filesortify-cli"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -1186,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "filesortify-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "criterion",
  "directories",
@@ -1200,7 +1200,7 @@ dependencies = [
 
 [[package]]
 name = "filesortify-gui"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -1212,7 +1212,7 @@ dependencies = [
 
 [[package]]
 name = "filesortify-tray"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -1226,7 +1226,7 @@ dependencies = [
 
 [[package]]
 name = "filesortify-tui"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -1238,7 +1238,7 @@ dependencies = [
 
 [[package]]
 name = "filesortify-watch"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "filesortify-core",
  "notify",

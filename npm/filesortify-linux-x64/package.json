@@ -1,6 +1,6 @@
 {
   "name": "@keeval/filesortify-linux-x64",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Prebuilt Linux x64 binaries for filesortify and filesortify-tui",
   "license": "MIT",
   "os": ["linux"],
