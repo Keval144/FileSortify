@@ -95,3 +95,118 @@ jobs:
           files: |
             dist/filesortify-*
             dist/SHA256SUMS.txt
+
+  publish-npm:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Upgrade npm for OIDC trusted publishing
+        run: npm install -g npm@latest
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Verify npm package versions match git tag
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          node -e '
+            const fs = require("node:fs");
+            const expected = process.argv[1];
+            const pkgs = [
+              "npm/filesortify/package.json",
+              "npm/filesortify-linux-x64/package.json",
+              "npm/filesortify-linux-arm64/package.json",
+              "npm/filesortify-win32-x64/package.json",
+              "npm/filesortify-win32-arm64/package.json",
+            ];
+            for (const file of pkgs) {
+              const pkg = JSON.parse(fs.readFileSync(file, "utf8"));
+              if (pkg.version !== expected) {
+                throw new Error(`${file} has version ${pkg.version}, expected ${expected}`);
+              }
+              if (pkg.optionalDependencies) {
+                for (const [dep, ver] of Object.entries(pkg.optionalDependencies)) {
+                  if (ver !== expected) {
+                    throw new Error(`${file} optionalDependency ${dep} has version ${ver}, expected ${expected}`);
+                  }
+                }
+              }
+            }
+            console.log(`All npm packages match version ${expected}`);
+          ' "${VERSION}"
+
+      - name: Stage prebuilt binaries and docs into npm packages
+        run: |
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "${TMP}"' EXIT
+
+          stage_tar() {
+            local archive="$1"
+            local dest="$2"
+            local work="${TMP}/$(basename "${dest}")"
+            mkdir -p "${work}" "${dest}/bin"
+            tar -xzf "${archive}" -C "${work}"
+            cp "${work}/filesortify" "${work}/filesortify-tui" "${dest}/bin/"
+            chmod 755 "${dest}/bin/filesortify" "${dest}/bin/filesortify-tui"
+          }
+
+          stage_zip() {
+            local archive="$1"
+            local dest="$2"
+            local work="${TMP}/$(basename "${dest}")"
+            mkdir -p "${work}" "${dest}/bin"
+            unzip -q -o "${archive}" -d "${work}"
+            cp "${work}/filesortify.exe" "${work}/filesortify-tui.exe" "${dest}/bin/"
+          }
+
+          stage_tar dist/filesortify-x86_64-unknown-linux-musl.tar.gz npm/filesortify-linux-x64
+          stage_tar dist/filesortify-aarch64-unknown-linux-gnu.tar.gz npm/filesortify-linux-arm64
+          stage_zip dist/filesortify-x86_64-pc-windows-msvc.zip npm/filesortify-win32-x64
+          stage_zip dist/filesortify-aarch64-pc-windows-msvc.zip npm/filesortify-win32-arm64
+
+          cp LICENSE README.md npm/filesortify/
+
+      - name: Publish platform packages and wrapper to npm
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          PUBLISH_ARGS=(--access public)
+          if [ -n "${NPM_TOKEN}" ]; then
+            export NODE_AUTH_TOKEN="${NPM_TOKEN}"
+          else
+            # Clear empty _authToken written by setup-node so OIDC trusted publishing is used.
+            rm -f "${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
+            PUBLISH_ARGS+=(--provenance)
+          fi
+
+          for dir in \
+            npm/filesortify-linux-x64 \
+            npm/filesortify-linux-arm64 \
+            npm/filesortify-win32-x64 \
+            npm/filesortify-win32-arm64 \
+            npm/filesortify; do
+            name="$(node -p "require('./${dir}/package.json').name")"
+            version="$(node -p "require('./${dir}/package.json').version")"
+            if npm view "${name}@${version}" version >/dev/null 2>&1; then
+              echo "Skipping ${name}@${version} (already published)"
+              continue
+            fi
+            echo "Publishing ${name}@${version}..."
+            (cd "${dir}" && npm publish "${PUBLISH_ARGS[@]}")
+          done

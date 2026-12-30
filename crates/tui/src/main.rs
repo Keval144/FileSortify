@@ -23,7 +23,12 @@ use ratatui::Terminal;
 #[command(
     name = "filesortify-tui",
     version,
-    about = "Optional lightweight terminal UI for FileSortify"
+    about = "Optional lightweight terminal UI for FileSortify",
+    after_help = "\
+Examples:
+  filesortify-tui
+  filesortify-tui --dir ~/Downloads
+  filesortify-tui --config ~/custom/config.toml --journal ~/custom/journal.jsonl"
 )]
 struct Cli {
     /// Override path to config.toml

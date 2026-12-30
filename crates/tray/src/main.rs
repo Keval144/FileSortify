@@ -21,7 +21,12 @@ use tray_icon::{Icon, TrayIconBuilder};
 #[command(
     name = "filesortify-tray",
     version,
-    about = "Optional lightweight system tray icon for FileSortify"
+    about = "Optional lightweight system tray icon for FileSortify",
+    after_help = "\
+Examples:
+  filesortify-tray
+  filesortify-tray --interval 10m
+  filesortify-tray --dir ~/Downloads --dry-run"
 )]
 struct Cli {
     /// Override path to config.toml

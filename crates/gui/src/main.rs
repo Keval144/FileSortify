@@ -15,7 +15,12 @@ use filesortify_gui::ui::FileSortifyGuiApp;
 #[command(
     name = "filesortify-gui",
     version,
-    about = "Optional lightweight native GUI (egui) for FileSortify"
+    about = "Optional lightweight native GUI (egui) for FileSortify",
+    after_help = "\
+Examples:
+  filesortify-gui
+  filesortify-gui --dir ~/Downloads
+  filesortify-gui --config ~/custom/config.toml --journal ~/custom/journal.jsonl"
 )]
 struct Cli {
     /// Override path to config.toml

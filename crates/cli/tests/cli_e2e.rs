@@ -161,3 +161,34 @@ fn rules_check_handles_compound_and_ignored_extensions() {
         .success()
         .stdout(predicate::str::contains("ignored_extension"));
 }
+
+#[test]
+fn help_includes_examples_for_every_command() {
+    let paths: &[&[&str]] = &[
+        &["--help"],
+        &["init", "--help"],
+        &["run", "--help"],
+        &["watch", "--help"],
+        &["tui", "--help"],
+        &["status", "--help"],
+        &["undo", "--help"],
+        &["rules", "--help"],
+        &["rules", "list", "--help"],
+        &["rules", "check", "--help"],
+        &["config", "--help"],
+        &["config", "check", "--help"],
+        &["service", "--help"],
+        &["service", "install", "--help"],
+        &["service", "uninstall", "--help"],
+        &["service", "status", "--help"],
+        &["completions", "--help"],
+    ];
+
+    for args in paths {
+        cli()
+            .args(*args)
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("Examples:"));
+    }
+}

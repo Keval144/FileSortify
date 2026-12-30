@@ -29,7 +29,15 @@ use serde::Serialize;
 #[command(
     name = "filesortify",
     version,
-    about = "Calm, ultra-lightweight automatic file organizer for Linux and Windows"
+    about = "Calm, ultra-lightweight automatic file organizer for Linux and Windows",
+    after_help = "\
+Examples:
+  filesortify init
+  filesortify run --dry-run
+  filesortify --dir ~/Downloads
+  filesortify watch --mode hybrid --interval 7m
+  filesortify rules check backup.tar.gz
+  filesortify service install --mode timer --interval 7m"
 )]
 struct Cli {
     /// Override path to config.toml
@@ -51,12 +59,23 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Commands {
     /// Write a starter config.toml with safe 7m interval and rich default categories
+    #[command(after_help = "\
+Examples:
+  filesortify init
+  filesortify init --force
+  filesortify --config /path/to/config.toml init")]
     Init {
         /// Overwrite existing config.toml
         #[arg(long)]
         force: bool,
     },
     /// Execute a single deferred sweep (safe one-shot; ideal for systemd timers / Task Scheduler)
+    #[command(after_help = "\
+Examples:
+  filesortify run --dry-run
+  filesortify run --dir ~/Downloads
+  filesortify run --dir ~/Downloads --min-age 0s
+  filesortify run --dry-run --json")]
     Run {
         /// Preview planned moves without modifying files
         #[arg(long)]
@@ -69,6 +88,12 @@ enum Commands {
         min_age: Option<String>,
     },
     /// Run the headless deferred watchdog daemon
+    #[command(after_help = "\
+Examples:
+  filesortify watch
+  filesortify watch --mode hybrid --interval 10m
+  filesortify watch --mode timer --interval 5m --dry-run
+  filesortify watch --dir ~/Downloads --max-ticks 1 --json")]
     Watch {
         /// Override sweep interval (e.g. 7m, 5m, 10m, 90s, 1h)
         #[arg(long)]
@@ -87,14 +112,30 @@ enum Commands {
         max_ticks: Option<usize>,
     },
     /// Launch the optional interactive terminal UI (filesortify-tui)
+    #[command(after_help = "\
+Examples:
+  filesortify tui
+  filesortify tui --dir ~/Downloads
+  filesortify tui --config ~/custom/config.toml")]
     Tui,
     /// Show current configuration, watched folder summary, and last undo batch
+    #[command(after_help = "\
+Examples:
+  filesortify status
+  filesortify status --dir ~/Downloads
+  filesortify status --json")]
     Status {
         /// Output machine-readable JSON
         #[arg(long)]
         json: bool,
     },
     /// Roll back the most recent move batch (or a specific batch ID)
+    #[command(after_help = "\
+Examples:
+  filesortify undo --dry-run
+  filesortify undo
+  filesortify undo --batch batch-1700000000-001
+  filesortify undo --dry-run --json")]
     Undo {
         /// Roll back a specific batch ID instead of the latest
         #[arg(long)]
@@ -107,21 +148,43 @@ enum Commands {
         json: bool,
     },
     /// Inspect category rules or test how a filename would be classified
+    #[command(after_help = "\
+Examples:
+  filesortify rules list
+  filesortify rules list --json
+  filesortify rules check backup.tar.gz
+  filesortify rules check movie.mp4.crdownload --json")]
     Rules {
         #[command(subcommand)]
         action: RulesAction,
     },
     /// Validate configuration file and print effective settings
+    #[command(after_help = "\
+Examples:
+  filesortify config check
+  filesortify config check --json
+  filesortify --config ~/custom/config.toml config check")]
     Config {
         #[command(subcommand)]
         action: ConfigAction,
     },
     /// Manage OS background scheduling (systemd --user on Linux, Task Scheduler on Windows)
+    #[command(after_help = "\
+Examples:
+  filesortify service install --mode timer --interval 7m
+  filesortify service status
+  filesortify service uninstall")]
     Service {
         #[command(subcommand)]
         action: ServiceAction,
     },
     /// Generate shell completion scripts
+    #[command(after_help = "\
+Examples:
+  filesortify completions bash > ~/.local/share/bash-completion/completions/filesortify
+  filesortify completions zsh > ~/.zfunc/_filesortify
+  filesortify completions fish > ~/.config/fish/completions/filesortify.fish
+  filesortify completions powershell > filesortify.ps1")]
     Completions {
         /// Target shell
         shell: Shell,
@@ -146,12 +209,21 @@ impl From<ModeArg> for WatchMode {
 #[derive(Debug, Subcommand)]
 enum RulesAction {
     /// List configured extension rules grouped by category
+    #[command(after_help = "\
+Examples:
+  filesortify rules list
+  filesortify rules list --json")]
     List {
         /// Output machine-readable JSON
         #[arg(long)]
         json: bool,
     },
     /// Test how a single filename would be classified without touching disk
+    #[command(after_help = "\
+Examples:
+  filesortify rules check report.pdf
+  filesortify rules check backup.tar.gz
+  filesortify rules check movie.mp4.crdownload --json")]
     Check {
         /// Filename to test (e.g. "report.pdf", "backup.tar.gz", "file.crdownload")
         filename: String,
@@ -164,6 +236,11 @@ enum RulesAction {
 #[derive(Debug, Subcommand)]
 enum ConfigAction {
     /// Parse and validate config.toml
+    #[command(after_help = "\
+Examples:
+  filesortify config check
+  filesortify config check --json
+  filesortify --config ~/custom/config.toml config check")]
     Check {
         /// Output machine-readable JSON
         #[arg(long)]
@@ -174,6 +251,11 @@ enum ConfigAction {
 #[derive(Debug, Subcommand)]
 enum ServiceAction {
     /// Install and enable the background timer or daemon
+    #[command(after_help = "\
+Examples:
+  filesortify service install
+  filesortify service install --mode timer --interval 7m
+  filesortify service install --mode hybrid --interval 10m")]
     Install {
         /// Override interval (defaults to config interval, 7m)
         #[arg(long)]
@@ -183,8 +265,15 @@ enum ServiceAction {
         mode: ModeArg,
     },
     /// Disable and remove the background timer/service
+    #[command(after_help = "\
+Examples:
+  filesortify service uninstall")]
     Uninstall,
     /// Check background service status
+    #[command(after_help = "\
+Examples:
+  filesortify service status
+  filesortify service status --json")]
     Status {
         /// Output machine-readable JSON
         #[arg(long)]

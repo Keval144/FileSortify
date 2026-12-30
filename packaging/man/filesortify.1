@@ -12,6 +12,18 @@ filesortify \- calm, ultra-lightweight automatic file organizer daemon and CLI
 [\fB\-\-config\fR \fIPATH\fR]
 [\fB\-\-journal\fR \fIPATH\fR]
 [\fB\-\-dir\fR \fIDIR\fR]...
+.br
+.B filesortify\-tray
+[\fB\-\-config\fR \fIPATH\fR]
+[\fB\-\-journal\fR \fIPATH\fR]
+[\fB\-\-dir\fR \fIDIR\fR]...
+[\fB\-\-interval\fR \fIDUR\fR]
+[\fB\-\-dry\-run\fR]
+.br
+.B filesortify\-gui
+[\fB\-\-config\fR \fIPATH\fR]
+[\fB\-\-journal\fR \fIPATH\fR]
+[\fB\-\-dir\fR \fIDIR\fR]...
 .SH DESCRIPTION
 .B filesortify
 organizes cluttered directories such as \fI~/Downloads\fR into clean,
@@ -142,6 +154,17 @@ Browse recorded batches and restore the selected batch (\fBu\fR).
 .TP
 .B "4 Status"
 Effective configuration, watched roots, and keybinding reference.
+.SH OPTIONAL DESKTOP BINARIES
+Both desktop companions are built as separate optional crates and add zero
+dependencies to \fBfilesortify\fR.
+.TP
+.BR filesortify\-tray " [" \-\-config " " \fIPATH\fR ] " [" \-\-journal " " \fIPATH\fR ] " [" \-\-dir " " \fIDIR\fR ]... " [" \-\-interval " " \fIDUR\fR ] " [" \-\-dry\-run ]
+Lightweight system tray icon with status indicator, \fBSort Now\fR,
+\fBPause\fR/\fBResume\fR, and \fBOpen Config\fR menu actions.
+.TP
+.BR filesortify\-gui " [" \-\-config " " \fIPATH\fR ] " [" \-\-journal " " \fIPATH\fR ] " [" \-\-dir " " \fIDIR\fR ]...
+Lightweight native \fBegui\fR desktop interface for previewing moves,
+editing rules, undoing batches, and viewing status.
 .SH FILES
 .TP
 .I ~/.config/filesortify/config.toml
@@ -155,46 +178,113 @@ rotated automatically at 100 batches / 5 MiB).
 .I $XDG_RUNTIME_DIR/filesortify.lock
 Single\-instance runtime lockfile preventing duplicate \fBwatch\fR daemons.
 .SH EXAMPLES
-Initialize default configuration and preview sorting safely:
+Initialize default configuration (or overwrite an existing one with
+\fB\-\-force\fR):
 .PP
 .RS
 .nf
 filesortify init
+filesortify init \-\-force
+.fi
+.RE
+.PP
+Preview a directory safely using the global \fB\-\-dir\fR flag or check
+effective status:
+.PP
+.RS
+.nf
+filesortify \-\-dir ~/Downloads
+filesortify status
+filesortify status \-\-dir ~/Downloads \-\-json
+.fi
+.RE
+.PP
+Preview and execute a single sweep (optionally overriding \fImin_age\fR or
+emitting JSON):
+.PP
+.RS
+.nf
 filesortify run \-\-dry\-run
+filesortify run \-\-dir ~/Downloads
+filesortify run \-\-dir ~/Downloads \-\-min\-age 0s
+filesortify run \-\-dry\-run \-\-json
 .fi
 .RE
 .PP
-Check how a compound archive or active download is classified:
+Run the foreground watchdog daemon in \fBhybrid\fR or \fBtimer\fR mode:
 .PP
 .RS
 .nf
-filesortify rules check backup.tar.gz
-filesortify rules check movie.mp4.crdownload
-.fi
-.RE
-.PP
-Install a zero\-RAM idle 7\-minute background timer on Linux:
-.PP
-.RS
-.nf
-filesortify service install \-\-mode timer \-\-interval 7m
-.fi
-.RE
-.PP
-Run the foreground hybrid daemon with a custom 10\-minute interval:
-.PP
-.RS
-.nf
+filesortify watch
 filesortify watch \-\-mode hybrid \-\-interval 10m
+filesortify watch \-\-mode timer \-\-interval 5m \-\-dry\-run
+filesortify watch \-\-dir ~/Downloads \-\-max\-ticks 1 \-\-json
 .fi
 .RE
 .PP
-Undo the latest batch after previewing it:
+Preview and undo the latest batch (or a specific batch ID):
 .PP
 .RS
 .nf
 filesortify undo \-\-dry\-run
 filesortify undo
+filesortify undo \-\-batch batch\-1700000000\-001
+.fi
+.RE
+.PP
+List configured rules and test how a compound archive or active download is
+classified:
+.PP
+.RS
+.nf
+filesortify rules list
+filesortify rules list \-\-json
+filesortify rules check backup.tar.gz
+filesortify rules check movie.mp4.crdownload \-\-json
+.fi
+.RE
+.PP
+Validate \fIconfig.toml\fR and inspect the effective configuration:
+.PP
+.RS
+.nf
+filesortify config check
+filesortify config check \-\-json
+filesortify \-\-config ~/custom/config.toml config check
+.fi
+.RE
+.PP
+Manage the background \fBsystemd \-\-user\fR timer/service (Linux) or Task
+Scheduler job (Windows):
+.PP
+.RS
+.nf
+filesortify service install \-\-mode timer \-\-interval 7m
+filesortify service install \-\-mode hybrid \-\-interval 10m
+filesortify service status
+filesortify service uninstall
+.fi
+.RE
+.PP
+Generate shell completions:
+.PP
+.RS
+.nf
+filesortify completions bash > ~/.local/share/bash\-completion/completions/filesortify
+filesortify completions zsh > ~/.zfunc/_filesortify
+filesortify completions fish > ~/.config/fish/completions/filesortify.fish
+filesortify completions powershell > filesortify.ps1
+.fi
+.RE
+.PP
+Launch the optional interactive TUI, system tray, or native GUI:
+.PP
+.RS
+.nf
+filesortify tui \-\-dir ~/Downloads
+filesortify\-tui \-\-config ~/custom/config.toml
+filesortify\-tray \-\-interval 10m \-\-dry\-run
+filesortify\-gui \-\-dir ~/Downloads
 .fi
 .RE
 .SH SIGNALS
