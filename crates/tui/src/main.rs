@@ -116,46 +116,69 @@ fn run_loop(
         needs_redraw = true;
 
         match app.input_mode {
-            InputMode::Normal => match key.code {
-                KeyCode::Char('q') => app.should_quit = true,
-                KeyCode::Tab => app.tab = app.tab.next(),
-                KeyCode::BackTab => app.tab = app.tab.prev(),
-                KeyCode::Char('1') => app.tab = Tab::Preview,
-                KeyCode::Char('2') => app.tab = Tab::Rules,
-                KeyCode::Char('3') => app.tab = Tab::Undo,
-                KeyCode::Char('4') => app.tab = Tab::Status,
-                KeyCode::Down | KeyCode::Char('j') => app.move_down(),
-                KeyCode::Up | KeyCode::Char('k') => app.move_up(),
-                KeyCode::Char('r') => {
-                    app.refresh(&fs, &clock);
-                    last_refresh = Instant::now();
-                    app.status_message = "Refreshed preview and journal.".to_string();
+            InputMode::Normal => {
+                if app.show_help && matches!(key.code, KeyCode::Esc | KeyCode::Char('?')) {
+                    app.show_help = false;
+                    continue;
                 }
-                KeyCode::Char('s') => {
-                    app.sort_now(&fs, &clock);
-                    last_refresh = Instant::now();
-                }
-                KeyCode::Char('u') if app.tab == Tab::Undo => {
-                    app.undo_selected_batch(&fs, &clock);
-                    last_refresh = Instant::now();
-                }
-                KeyCode::Char('/') if app.tab == Tab::Rules => {
-                    app.input_mode = InputMode::FilterRules;
-                }
-                KeyCode::Char('a') if app.tab == Tab::Rules => {
-                    app.rule_input.clear();
-                    app.input_mode = InputMode::EditRule;
-                }
-                KeyCode::Char('e') if app.tab == Tab::Rules => {
-                    if let Some((ext, cat)) = app.filtered_rules.get(app.rule_selected) {
-                        app.rule_input = format!("{ext}={cat}");
+                match key.code {
+                    KeyCode::Char('q') => app.request_quit(),
+                    KeyCode::Char('?') => app.show_help = !app.show_help,
+                    KeyCode::Esc => app.show_help = false,
+                    KeyCode::Tab => app.tab = app.tab.next(),
+                    KeyCode::BackTab => app.tab = app.tab.prev(),
+                    KeyCode::Char('1') => app.tab = Tab::Preview,
+                    KeyCode::Char('2') => app.tab = Tab::Rules,
+                    KeyCode::Char('3') => app.tab = Tab::Undo,
+                    KeyCode::Char('4') => app.tab = Tab::Status,
+                    KeyCode::Char('5') => app.tab = Tab::Settings,
+                    KeyCode::Down | KeyCode::Char('j') => app.move_down(),
+                    KeyCode::Up | KeyCode::Char('k') => app.move_up(),
+                    KeyCode::Char('r') => {
+                        app.refresh(&fs, &clock);
+                        last_refresh = Instant::now();
+                        app.status_message = "Refreshed preview and journal.".to_string();
+                    }
+                    KeyCode::Char('s') => {
+                        app.sort_now(&fs, &clock);
+                        last_refresh = Instant::now();
+                    }
+                    KeyCode::Char('u') if app.tab == Tab::Undo => {
+                        app.undo_selected_batch(&fs, &clock);
+                        last_refresh = Instant::now();
+                    }
+                    KeyCode::Char('/') if app.tab == Tab::Rules => {
+                        app.input_mode = InputMode::FilterRules;
+                    }
+                    KeyCode::Char('a') if app.tab == Tab::Rules => {
+                        app.rule_input.clear();
                         app.input_mode = InputMode::EditRule;
                     }
+                    KeyCode::Char('e') if app.tab == Tab::Rules => {
+                        if let Some((ext, cat)) = app.filtered_rules.get(app.rule_selected) {
+                            app.rule_input = format!("{ext}={cat}");
+                            app.input_mode = InputMode::EditRule;
+                        }
+                    }
+                    KeyCode::Char('d') if app.tab == Tab::Rules => app.delete_selected_rule(),
+                    KeyCode::Enter | KeyCode::Char(' ') if app.tab == Tab::Settings => {
+                        app.activate_selected_setting();
+                    }
+                    KeyCode::Char('a') if app.tab == Tab::Settings => {
+                        app.rule_input.clear();
+                        app.input_mode = InputMode::AddFolder;
+                    }
+                    KeyCode::Char('i') if app.tab == Tab::Settings => {
+                        app.rule_input.clear();
+                        app.input_mode = InputMode::AddIgnore;
+                    }
+                    KeyCode::Char('d') if app.tab == Tab::Settings => {
+                        app.delete_selected_setting_item();
+                    }
+                    KeyCode::Char('w') => app.save_config(),
+                    _ => {}
                 }
-                KeyCode::Char('d') if app.tab == Tab::Rules => app.delete_selected_rule(),
-                KeyCode::Char('w') => app.save_config(),
-                _ => {}
-            },
+            }
             InputMode::FilterRules => match key.code {
                 KeyCode::Esc | KeyCode::Enter => app.input_mode = InputMode::Normal,
                 KeyCode::Backspace => {
@@ -168,12 +191,22 @@ fn run_loop(
                 }
                 _ => {}
             },
-            InputMode::EditRule => match key.code {
+            InputMode::EditRule
+            | InputMode::EditSetting
+            | InputMode::AddFolder
+            | InputMode::AddIgnore => match key.code {
                 KeyCode::Esc => {
                     app.rule_input.clear();
+                    app.editing_setting_key = None;
                     app.input_mode = InputMode::Normal;
                 }
-                KeyCode::Enter => app.apply_rule_input(),
+                KeyCode::Enter => match app.input_mode {
+                    InputMode::EditRule => app.apply_rule_input(),
+                    InputMode::EditSetting => app.apply_setting_input(),
+                    InputMode::AddFolder => app.apply_add_folder(),
+                    InputMode::AddIgnore => app.apply_add_ignore(),
+                    _ => {}
+                },
                 KeyCode::Backspace => {
                     app.rule_input.pop();
                 }

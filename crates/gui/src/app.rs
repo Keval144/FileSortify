@@ -1,12 +1,11 @@
 //! Pure, headless state and actions for `filesortify-gui`.
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result};
-use filesortify_core::config::{expand_tilde, starter_toml, Config};
+use filesortify_core::config::{expand_tilde, Config, RulePreset, WatchMode};
 use filesortify_core::duration::{format_duration, parse_duration_allow_zero};
 use filesortify_core::executor::execute_plan;
 use filesortify_core::journal::{read_batches, undo_batch, JournalBatch};
@@ -21,6 +20,8 @@ pub enum Tab {
     Preview,
     /// Searchable extension-to-category rule editor.
     Rules,
+    /// Friendly settings editor (schedule, folders, fallback, ignore, presets).
+    Settings,
     /// Append-only journal batch viewer and rollback.
     Undo,
     /// Effective configuration and watched folders summary.
@@ -69,8 +70,16 @@ pub struct GuiState {
     pub rule_cat_input: String,
     /// Filtered sorted rules `(extension, category)`.
     pub filtered_rules: Vec<(String, String)>,
-    /// Whether unsaved rule edits exist.
+    /// Whether unsaved config/rule edits exist.
     pub rules_dirty: bool,
+    /// Input buffer for `general.interval` in the Settings tab.
+    pub interval_input: String,
+    /// Input buffer for `general.fallback_dir` in the Settings tab.
+    pub fallback_input: String,
+    /// Input buffer for adding a watched folder in the Settings tab.
+    pub folder_input: String,
+    /// Input buffer for adding an ignored extension or glob in the Settings tab.
+    pub ignore_input: String,
     /// Undo batches read from `journal.jsonl` (newest first).
     pub batches: Vec<JournalBatch>,
     /// Index of the selected batch in `batches`.
@@ -89,6 +98,8 @@ impl GuiState {
     ) -> Self {
         let dry_run = config.general.dry_run;
         let min_age_input = format_duration(config.general.min_age);
+        let interval_input = format_duration(config.general.interval);
+        let fallback_input = config.general.fallback_dir.clone();
         let mut state = Self {
             tab: Tab::Preview,
             config,
@@ -105,6 +116,10 @@ impl GuiState {
             rule_cat_input: String::new(),
             filtered_rules: Vec::new(),
             rules_dirty: false,
+            interval_input,
+            fallback_input,
+            folder_input: String::new(),
+            ignore_input: String::new(),
             batches: Vec::new(),
             selected_batch: None,
             status_message: "Ready.".to_string(),
@@ -359,22 +374,19 @@ impl GuiState {
 
     /// Persist the current configuration to `config_path`.
     pub fn save_config(&mut self) {
-        if let Err(err) = self.config.validate() {
-            self.status_message = format!("Invalid config: {err}");
+        if let Err(err) = self.config.set_value("interval", &self.interval_input) {
+            self.status_message = format!("Invalid interval: {err}");
             return;
         }
-        if let Some(parent) = self.config_path.parent() {
-            if let Err(err) = fs::create_dir_all(parent) {
-                self.status_message = format!("Failed to create config dir: {err}");
-                return;
-            }
+        if let Err(err) = self.config.set_value("min_age", &self.min_age_input) {
+            self.status_message = format!("Invalid min_age: {err}");
+            return;
         }
-        match starter_toml(&self.config)
-            .map_err(anyhow::Error::from)
-            .and_then(|body| {
-                fs::write(&self.config_path, body)
-                    .with_context(|| format!("failed to write {}", self.config_path.display()))
-            }) {
+        if let Err(err) = self.config.set_value("fallback_dir", &self.fallback_input) {
+            self.status_message = format!("Invalid fallback_dir: {err}");
+            return;
+        }
+        match self.config.save_to_path(&self.config_path) {
             Ok(()) => {
                 self.rules_dirty = false;
                 self.status_message = format!("Saved config to {}", self.config_path.display());
@@ -382,6 +394,78 @@ impl GuiState {
             Err(err) => {
                 self.status_message = format!("Save failed: {err}");
             }
+        }
+    }
+
+    /// Apply a built-in rule layout preset and refresh the rules table.
+    pub fn apply_preset(&mut self, preset: RulePreset) {
+        self.config.apply_preset(preset);
+        self.rules_dirty = true;
+        self.rebuild_filtered_rules();
+        self.status_message = format!(
+            "Applied {} preset ({} rules, unsaved).",
+            preset.as_str(),
+            self.config.rules.len()
+        );
+    }
+
+    /// Add a watched folder from `folder_input`.
+    pub fn add_folder(&mut self) {
+        match self.config.add_watch_dir(&self.folder_input, false) {
+            Ok(added) => {
+                let name = self.folder_input.trim().to_string();
+                self.folder_input.clear();
+                self.rules_dirty = true;
+                self.status_message = if added {
+                    format!("Added folder {name} (unsaved).")
+                } else {
+                    format!("Updated folder {name} (unsaved).")
+                };
+            }
+            Err(err) => self.status_message = format!("Invalid folder: {err}"),
+        }
+    }
+
+    /// Remove a watched folder by path.
+    pub fn remove_folder(&mut self, path: &str) {
+        if self.config.remove_watch_dir(path) {
+            self.rules_dirty = true;
+            self.status_message = format!("Removed folder {path} (unsaved).");
+        }
+    }
+
+    /// Add an ignored extension or glob from `ignore_input`.
+    pub fn add_ignore(&mut self) {
+        let item = self.ignore_input.trim().to_string();
+        if item.is_empty() {
+            self.status_message =
+                "Enter an extension (e.g. bak) or glob (e.g. *.tmp2).".to_string();
+            return;
+        }
+        let res = if item.contains('*') || item.contains('?') {
+            self.config.add_ignore_glob(&item)
+        } else {
+            self.config.add_ignore_extension(&item)
+        };
+        match res {
+            Ok(added) => {
+                self.ignore_input.clear();
+                if added {
+                    self.rules_dirty = true;
+                    self.status_message = format!("Added ignore entry {item} (unsaved).");
+                } else {
+                    self.status_message = format!("{item} is already ignored.");
+                }
+            }
+            Err(err) => self.status_message = format!("Invalid ignore entry: {err}"),
+        }
+    }
+
+    /// Toggle watchdog mode between `Hybrid` and `Timer`.
+    pub fn set_mode(&mut self, mode: WatchMode) {
+        if self.config.general.mode != mode {
+            self.config.general.mode = mode;
+            self.rules_dirty = true;
         }
     }
 
@@ -524,5 +608,45 @@ mod tests {
         state.delete_rule("myext");
         assert!(state.rules_dirty);
         assert!(!state.config.rules.contains_key("myext"));
+    }
+
+    #[test]
+    fn settings_presets_folders_and_ignore_save() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let cfg_path = tmp.path().join("config.toml");
+        let mut state = GuiState::new(
+            Config::default(),
+            cfg_path.clone(),
+            tmp.path().join("journal.jsonl"),
+            vec![],
+        );
+
+        state.apply_preset(RulePreset::Simple);
+        assert_eq!(
+            state.config.rules.get("pdf").map(String::as_str),
+            Some("Documents")
+        );
+
+        state.folder_input = "~/Desktop".to_string();
+        state.add_folder();
+        assert_eq!(state.config.watch.len(), 2);
+
+        state.ignore_input = "bak".to_string();
+        state.add_ignore();
+        assert!(state.config.ignore.extensions.iter().any(|e| e == "bak"));
+
+        state.interval_input = "10m".to_string();
+        state.fallback_input = "none".to_string();
+        state.set_mode(WatchMode::Timer);
+        state.save_config();
+        assert!(!state.rules_dirty);
+
+        let saved = Config::load_from_path(&cfg_path).expect("load saved");
+        assert_eq!(saved.general.mode, WatchMode::Timer);
+        assert_eq!(saved.general.interval, Duration::from_secs(600));
+        assert_eq!(saved.general.fallback_dir, "");
+
+        state.remove_folder("~/Desktop");
+        assert_eq!(state.config.watch.len(), 1);
     }
 }

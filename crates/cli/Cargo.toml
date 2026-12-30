@@ -23,8 +23,18 @@ clap_complete.workspace = true
 ctrlc.workspace = true
 filesortify-core.workspace = true
 filesortify-watch.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+ureq.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+flate2.workspace = true
+tar.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+zip.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

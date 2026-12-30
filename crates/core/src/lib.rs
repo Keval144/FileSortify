@@ -14,8 +14,9 @@ pub mod traits;
 
 pub use config::{
     config_path, default_ignore_extensions, default_ignore_globs, default_rules, expand_tilde,
-    runtime_dir, starter_toml, state_dir, Config, ConflictStrategy, GeneralConfig, IgnoreConfig,
-    WatchConfig, WatchMode,
+    minimal_rules, runtime_dir, simple_rules, starter_toml, state_dir, Config, ConflictStrategy,
+    GeneralConfig, IgnoreConfig, RulePreset, UpdateConfig, WatchConfig, WatchMode, CONFIG_KEYS,
+    DEFAULT_UPDATE_CHECK_INTERVAL_SECS, DEFAULT_UPDATE_REPO,
 };
 pub use duration::{format_duration, parse_duration};
 pub use error::CoreError;

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use filesortify_core::config::{expand_tilde, starter_toml, Config};
+use filesortify_core::config::{expand_tilde, Config, RulePreset, CONFIG_KEYS};
 use filesortify_core::duration::format_duration;
 use filesortify_core::executor::execute_plan;
 use filesortify_core::journal::{read_batches, undo_batch, JournalBatch};
@@ -25,11 +25,19 @@ pub enum Tab {
     Undo,
     /// Config summary, watched folders, and safety invariants.
     Status,
+    /// Interactive customization for schedule, folders, ignore list, presets, and updates.
+    Settings,
 }
 
 impl Tab {
     /// All tabs in visual order.
-    pub const ALL: [Self; 4] = [Self::Preview, Self::Rules, Self::Undo, Self::Status];
+    pub const ALL: [Self; 5] = [
+        Self::Preview,
+        Self::Rules,
+        Self::Undo,
+        Self::Status,
+        Self::Settings,
+    ];
 
     /// Display label for the tab bar.
     pub fn label(self) -> &'static str {
@@ -38,6 +46,7 @@ impl Tab {
             Self::Rules => "2 Rules",
             Self::Undo => "3 Undo",
             Self::Status => "4 Status",
+            Self::Settings => "5 Settings",
         }
     }
 
@@ -48,7 +57,8 @@ impl Tab {
             Self::Preview => Self::Rules,
             Self::Rules => Self::Undo,
             Self::Undo => Self::Status,
-            Self::Status => Self::Preview,
+            Self::Status => Self::Settings,
+            Self::Settings => Self::Preview,
         }
     }
 
@@ -56,15 +66,16 @@ impl Tab {
     #[must_use]
     pub fn prev(self) -> Self {
         match self {
-            Self::Preview => Self::Status,
+            Self::Preview => Self::Settings,
             Self::Rules => Self::Preview,
             Self::Undo => Self::Rules,
             Self::Status => Self::Undo,
+            Self::Settings => Self::Status,
         }
     }
 }
 
-/// Text input mode for filtering or adding/editing rules.
+/// Text input mode for filtering or editing rules, settings, folders, and ignores.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum InputMode {
     /// Normal keyboard navigation.
@@ -74,6 +85,40 @@ pub enum InputMode {
     FilterRules,
     /// Typing a new/updated rule in `ext=Category/Subcategory` format.
     EditRule,
+    /// Editing the selected setting value in the Settings tab.
+    EditSetting,
+    /// Adding a new watched folder path.
+    AddFolder,
+    /// Adding an ignored extension or glob pattern.
+    AddIgnore,
+}
+
+/// Editable row in the Settings tab.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SettingKind {
+    /// Scalar config key (e.g. `interval`, `mode`, `ignore.dotfiles`).
+    ConfigKey(&'static str),
+    /// Cycle/apply a built-in rule layout preset.
+    Preset,
+    /// Watched directory entry (index into `config.watch`).
+    WatchDir(usize),
+    /// Ignored extension entry (index into `config.ignore.extensions`).
+    IgnoreExt(usize),
+    /// Ignored glob entry (index into `config.ignore.globs`).
+    IgnoreGlob(usize),
+}
+
+/// Flattened row rendered inside the Settings tab.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingRow {
+    /// What this row controls.
+    pub kind: SettingKind,
+    /// Human-readable label.
+    pub label: String,
+    /// Current value text.
+    pub value: String,
+    /// Short hint explaining the setting.
+    pub hint: String,
 }
 
 /// Single flattened row shown in the Preview tab.
@@ -93,6 +138,7 @@ pub struct PreviewRow {
 pub const AUTO_REFRESH_INTERVAL: Duration = Duration::from_secs(2);
 
 /// Complete state of the TUI session.
+#[allow(clippy::struct_excessive_bools)]
 pub struct App {
     /// Active tab.
     pub tab: Tab,
@@ -122,8 +168,20 @@ pub struct App {
     pub rule_filter: String,
     /// Selected index inside `filtered_rules`.
     pub rule_selected: usize,
-    /// Scratch buffer for `InputMode::EditRule`.
+    /// Scratch buffer for `InputMode::EditRule`, `EditSetting`, `AddFolder`, or `AddIgnore`.
     pub rule_input: String,
+    /// Flattened rows displayed in the Settings tab.
+    pub setting_rows: Vec<SettingRow>,
+    /// Selected index inside `setting_rows`.
+    pub setting_selected: usize,
+    /// Key currently being edited when `input_mode == InputMode::EditSetting`.
+    pub editing_setting_key: Option<&'static str>,
+    /// Current preset cursor cycled in the Settings tab.
+    pub preset_index: usize,
+    /// Whether the interactive keybinding help overlay is visible.
+    pub show_help: bool,
+    /// Tracks whether the user was warned once about quitting with unsaved changes.
+    quit_warned: bool,
     /// Undo journal batches (newest first for convenient rollback).
     pub batches: Vec<JournalBatch>,
     /// Selected index inside `batches`.
@@ -162,14 +220,22 @@ impl App {
             rule_filter: String::new(),
             rule_selected: 0,
             rule_input: String::new(),
+            setting_rows: Vec::new(),
+            setting_selected: 0,
+            editing_setting_key: None,
+            preset_index: 0,
+            show_help: false,
+            quit_warned: false,
             batches: Vec::new(),
             batch_selected: 0,
-            status_message: "Ready — press r to refresh, s to sort now, q to quit.".to_string(),
+            status_message: "Ready — ? help · r refresh · s sort now · 5 settings · q quit."
+                .to_string(),
             cached_rules: None,
             last_journal_meta: None,
             should_quit: false,
         };
         app.rebuild_filtered_rules();
+        app.rebuild_setting_rows();
         app
     }
 
@@ -212,6 +278,264 @@ impl App {
         if self.rule_selected >= self.filtered_rules.len() {
             self.rule_selected = self.filtered_rules.len().saturating_sub(1);
         }
+    }
+
+    /// Recompute the interactive Settings tab rows from `self.config`.
+    pub fn rebuild_setting_rows(&mut self) {
+        let mut rows = Vec::new();
+        for (key, desc) in CONFIG_KEYS {
+            if matches!(
+                *key,
+                "dirty_set_cap" | "case_insensitive_collisions" | "update.repo"
+            ) {
+                continue;
+            }
+            let val = self.config.get_value(key).unwrap_or_default();
+            rows.push(SettingRow {
+                kind: SettingKind::ConfigKey(key),
+                label: (*key).to_string(),
+                value: if val.is_empty() {
+                    "none".to_string()
+                } else {
+                    val
+                },
+                hint: (*desc).to_string(),
+            });
+        }
+        let preset = RulePreset::ALL[self.preset_index % RulePreset::ALL.len()];
+        rows.push(SettingRow {
+            kind: SettingKind::Preset,
+            label: "rules preset".to_string(),
+            value: preset.as_str().to_string(),
+            hint: format!("Enter to apply: {}", preset.description()),
+        });
+        for (idx, w) in self.config.watch.iter().enumerate() {
+            rows.push(SettingRow {
+                kind: SettingKind::WatchDir(idx),
+                label: "watch folder".to_string(),
+                value: if w.recursive {
+                    format!("{} (recursive)", w.path)
+                } else {
+                    w.path.clone()
+                },
+                hint: "Enter toggles recursive · a adds folder · d removes".to_string(),
+            });
+        }
+        for (idx, ext) in self.config.ignore.extensions.iter().enumerate() {
+            rows.push(SettingRow {
+                kind: SettingKind::IgnoreExt(idx),
+                label: "ignore ext".to_string(),
+                value: format!(".{ext}"),
+                hint: "i adds extension/glob · d removes".to_string(),
+            });
+        }
+        for (idx, pat) in self.config.ignore.globs.iter().enumerate() {
+            rows.push(SettingRow {
+                kind: SettingKind::IgnoreGlob(idx),
+                label: "ignore glob".to_string(),
+                value: pat.clone(),
+                hint: "i adds extension/glob · d removes".to_string(),
+            });
+        }
+        self.setting_rows = rows;
+        if self.setting_selected >= self.setting_rows.len() {
+            self.setting_selected = self.setting_rows.len().saturating_sub(1);
+        }
+    }
+
+    /// Toggle, cycle, or begin editing the selected Settings row.
+    pub fn activate_selected_setting(&mut self) {
+        let Some(row) = self.setting_rows.get(self.setting_selected).cloned() else {
+            return;
+        };
+        match row.kind {
+            SettingKind::ConfigKey(key) => {
+                let current = self.config.get_value(key).unwrap_or_default();
+                let next_toggle = match (key, current.as_str()) {
+                    ("mode", "hybrid") => Some("timer"),
+                    ("mode", _) => Some("hybrid"),
+                    ("conflict_strategy", "rename") => Some("skip"),
+                    ("conflict_strategy", _) => Some("rename"),
+                    (_, "true") => Some("false"),
+                    (_, "false") => Some("true"),
+                    _ => None,
+                };
+                if let Some(new_val) = next_toggle {
+                    if let Err(err) = self.config.set_value(key, new_val) {
+                        self.status_message = format!("Invalid setting: {err}");
+                        return;
+                    }
+                    self.mark_config_dirty();
+                    self.rebuild_setting_rows();
+                    self.status_message = format!("Set {key} = {new_val} (press w to save)");
+                } else {
+                    self.editing_setting_key = Some(key);
+                    self.rule_input = if current.is_empty() {
+                        "none".to_string()
+                    } else {
+                        current
+                    };
+                    self.input_mode = InputMode::EditSetting;
+                }
+            }
+            SettingKind::Preset => {
+                self.preset_index = (self.preset_index + 1) % RulePreset::ALL.len();
+                let preset = RulePreset::ALL[self.preset_index];
+                self.config.apply_preset(preset);
+                self.mark_config_dirty();
+                self.rebuild_filtered_rules();
+                self.rebuild_setting_rows();
+                self.status_message = format!(
+                    "Applied {} preset ({} rules) — press w to save",
+                    preset.as_str(),
+                    self.config.rules.len()
+                );
+            }
+            SettingKind::WatchDir(idx) => {
+                if let Some(w) = self.config.watch.get_mut(idx) {
+                    w.recursive = !w.recursive;
+                    let path = w.path.clone();
+                    let rec = w.recursive;
+                    self.mark_config_dirty();
+                    self.rebuild_setting_rows();
+                    self.status_message = format!("Set {path} recursive={rec} (press w to save)");
+                }
+            }
+            SettingKind::IgnoreExt(_) | SettingKind::IgnoreGlob(_) => {
+                self.status_message = "Press i to add or d to remove ignore entries.".to_string();
+            }
+        }
+    }
+
+    /// Apply the buffered edit for `InputMode::EditSetting`.
+    pub fn apply_setting_input(&mut self) {
+        let Some(key) = self.editing_setting_key else {
+            self.input_mode = InputMode::Normal;
+            return;
+        };
+        let val = self.rule_input.trim().to_string();
+        if let Err(err) = self.config.set_value(key, &val) {
+            self.status_message = format!("Invalid value for {key}: {err}");
+            return;
+        }
+        self.editing_setting_key = None;
+        self.rule_input.clear();
+        self.input_mode = InputMode::Normal;
+        self.mark_config_dirty();
+        self.rebuild_setting_rows();
+        let display = self.config.get_value(key).unwrap_or_default();
+        self.status_message = format!(
+            "Set {key} = {} (press w to save)",
+            if display.is_empty() { "none" } else { &display }
+        );
+    }
+
+    /// Add a watched folder from `self.rule_input`.
+    pub fn apply_add_folder(&mut self) {
+        let path = self.rule_input.trim().to_string();
+        if path.is_empty() {
+            self.status_message = "Folder path cannot be empty.".to_string();
+            return;
+        }
+        match self.config.add_watch_dir(&path, false) {
+            Ok(added) => {
+                self.rule_input.clear();
+                self.input_mode = InputMode::Normal;
+                self.mark_config_dirty();
+                self.rebuild_setting_rows();
+                self.status_message = if added {
+                    format!("Added folder {path} (press w to save)")
+                } else {
+                    format!("Folder {path} already watched.")
+                };
+            }
+            Err(err) => self.status_message = format!("Invalid folder: {err}"),
+        }
+    }
+
+    /// Add an ignored extension or glob from `self.rule_input`.
+    pub fn apply_add_ignore(&mut self) {
+        let item = self.rule_input.trim().to_string();
+        if item.is_empty() {
+            self.status_message = "Ignore entry cannot be empty.".to_string();
+            return;
+        }
+        let is_glob = item.contains('*') || item.contains('?');
+        let res = if is_glob {
+            self.config.add_ignore_glob(&item)
+        } else {
+            self.config.add_ignore_extension(&item)
+        };
+        match res {
+            Ok(added) => {
+                self.rule_input.clear();
+                self.input_mode = InputMode::Normal;
+                self.mark_config_dirty();
+                self.rebuild_setting_rows();
+                self.status_message = if added {
+                    format!("Added ignore {item} (press w to save)")
+                } else {
+                    format!("{item} is already ignored.")
+                };
+            }
+            Err(err) => self.status_message = format!("Invalid ignore entry: {err}"),
+        }
+    }
+
+    /// Remove the currently selected folder or ignore entry in the Settings tab.
+    pub fn delete_selected_setting_item(&mut self) {
+        let Some(row) = self.setting_rows.get(self.setting_selected).cloned() else {
+            return;
+        };
+        match row.kind {
+            SettingKind::WatchDir(idx) => {
+                if idx < self.config.watch.len() {
+                    let removed = self.config.watch.remove(idx);
+                    self.mark_config_dirty();
+                    self.rebuild_setting_rows();
+                    self.status_message =
+                        format!("Removed folder {} (press w to save)", removed.path);
+                }
+            }
+            SettingKind::IgnoreExt(idx) => {
+                if idx < self.config.ignore.extensions.len() {
+                    let removed = self.config.ignore.extensions.remove(idx);
+                    self.mark_config_dirty();
+                    self.rebuild_setting_rows();
+                    self.status_message =
+                        format!("Removed ignore ext .{removed} (press w to save)");
+                }
+            }
+            SettingKind::IgnoreGlob(idx) => {
+                if idx < self.config.ignore.globs.len() {
+                    let removed = self.config.ignore.globs.remove(idx);
+                    self.mark_config_dirty();
+                    self.rebuild_setting_rows();
+                    self.status_message =
+                        format!("Removed ignore glob {removed} (press w to save)");
+                }
+            }
+            SettingKind::ConfigKey(_) | SettingKind::Preset => {
+                self.status_message = "Press Enter to edit/toggle this setting.".to_string();
+            }
+        }
+    }
+
+    /// Request quitting, warning once if there are unsaved config changes.
+    pub fn request_quit(&mut self) {
+        if self.config_dirty && !self.quit_warned {
+            self.quit_warned = true;
+            self.status_message =
+                "Unsaved changes! Press w to save, or q again to quit without saving.".to_string();
+            return;
+        }
+        self.should_quit = true;
+    }
+
+    fn mark_config_dirty(&mut self) {
+        self.config_dirty = true;
+        self.quit_warned = false;
+        self.cached_rules = None;
     }
 
     /// Return whether the TUI should perform a silent background refresh.
@@ -431,8 +755,7 @@ impl App {
             return;
         }
         self.config = candidate;
-        self.config_dirty = true;
-        self.cached_rules = None;
+        self.mark_config_dirty();
         self.rule_input.clear();
         self.input_mode = InputMode::Normal;
         self.rebuild_filtered_rules();
@@ -445,36 +768,19 @@ impl App {
             return;
         };
         self.config.rules.remove(&ext);
-        self.config_dirty = true;
-        self.cached_rules = None;
+        self.mark_config_dirty();
         self.rebuild_filtered_rules();
         self.status_message = format!("Removed rule for .{ext} (press w to save config.toml)");
     }
 
     /// Persist the current config to `self.config_path`.
     pub fn save_config(&mut self) {
-        if let Err(err) = self.config.validate() {
-            self.status_message = format!("Validation failed: {err}");
-            return;
-        }
-        let rendered = match starter_toml(&self.config) {
-            Ok(s) => s,
-            Err(err) => {
-                self.status_message = format!("Serialize failed: {err}");
-                return;
-            }
-        };
-        if let Some(parent) = self.config_path.parent() {
-            if let Err(err) = fs::create_dir_all(parent) {
-                self.status_message = format!("Failed to create {}: {err}", parent.display());
-                return;
-            }
-        }
-        if let Err(err) = fs::write(&self.config_path, rendered) {
+        if let Err(err) = self.config.save_to_path(&self.config_path) {
             self.status_message = format!("Failed to save config: {err}");
             return;
         }
         self.config_dirty = false;
+        self.quit_warned = false;
         self.status_message = format!("Saved {}", self.config_path.display());
     }
 
@@ -496,6 +802,11 @@ impl App {
                     self.batch_selected += 1;
                 }
             }
+            Tab::Settings => {
+                if self.setting_selected + 1 < self.setting_rows.len() {
+                    self.setting_selected += 1;
+                }
+            }
             Tab::Status => {}
         }
     }
@@ -506,6 +817,7 @@ impl App {
             Tab::Preview => self.preview_selected = self.preview_selected.saturating_sub(1),
             Tab::Rules => self.rule_selected = self.rule_selected.saturating_sub(1),
             Tab::Undo => self.batch_selected = self.batch_selected.saturating_sub(1),
+            Tab::Settings => self.setting_selected = self.setting_selected.saturating_sub(1),
             Tab::Status => {}
         }
     }
@@ -604,5 +916,39 @@ mod tests {
         assert!(app.should_auto_refresh(AUTO_REFRESH_INTERVAL));
         app.input_mode = InputMode::EditRule;
         assert!(!app.should_auto_refresh(AUTO_REFRESH_INTERVAL));
+    }
+
+    #[test]
+    fn tui_settings_tab_edits_toggles_folders_and_warns_on_unsaved_quit() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let mut app = App::new(
+            Config::default(),
+            tmp.path().join("config.toml"),
+            tmp.path().join("journal.jsonl"),
+            vec![],
+        );
+        app.tab = Tab::Settings;
+
+        // Toggle mode (first row)
+        app.setting_selected = 0;
+        app.activate_selected_setting();
+        assert!(app.config_dirty);
+        assert_eq!(app.config.get_value("mode").unwrap(), "timer");
+
+        // Unsaved quit warns first, then quits on second call
+        app.request_quit();
+        assert!(!app.should_quit);
+        app.request_quit();
+        assert!(app.should_quit);
+
+        // Add folder & ignore extension
+        app.should_quit = false;
+        app.rule_input = "~/Desktop".to_string();
+        app.apply_add_folder();
+        assert_eq!(app.config.watch.len(), 2);
+
+        app.rule_input = "bak".to_string();
+        app.apply_add_ignore();
+        assert!(app.config.ignore.extensions.iter().any(|e| e == "bak"));
     }
 }

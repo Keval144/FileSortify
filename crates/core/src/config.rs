@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::str::FromStr;
 use std::time::Duration;
 
 use directories::{BaseDirs, ProjectDirs};
@@ -18,6 +19,10 @@ pub const DEFAULT_INTERVAL_SECS: u64 = 7 * 60;
 pub const DEFAULT_MIN_AGE_SECS: u64 = 3 * 60;
 /// Default fallback folder for uncategorized files.
 pub const DEFAULT_FALLBACK_DIR: &str = "Miscellaneous";
+/// Default interval between background update checks (`24h`).
+pub const DEFAULT_UPDATE_CHECK_INTERVAL_SECS: u64 = 24 * 60 * 60;
+/// Default GitHub repository (`owner/repo`) queried for release updates.
+pub const DEFAULT_UPDATE_REPO: &str = "Keval144/FileSortify";
 
 /// Watchdog scheduling strategy.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +46,130 @@ pub enum ConflictStrategy {
     Skip,
 }
 
+/// Built-in category layout presets for quick setup and customization.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RulePreset {
+    /// Rich 2-level categories (e.g. `Images/Photos`, `Documents/PDF`, `Archives/TAR`).
+    #[default]
+    Balanced,
+    /// Flat top-level categories (e.g. `Images`, `Documents`, `Archives`, `Videos`).
+    Simple,
+    /// Essential 6-folder layout covering only the most common file types.
+    Minimal,
+}
+
+impl RulePreset {
+    /// All built-in presets in recommended order.
+    pub const ALL: [Self; 3] = [Self::Balanced, Self::Simple, Self::Minimal];
+
+    /// Canonical lowercase identifier.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Balanced => "balanced",
+            Self::Simple => "simple",
+            Self::Minimal => "minimal",
+        }
+    }
+
+    /// Plain-English description shown in setup wizards and CLI menus.
+    pub const fn description(self) -> &'static str {
+        match self {
+            Self::Balanced => {
+                "2-level folders (Images/Photos, Documents/PDF, Archives/TAR) — recommended"
+            }
+            Self::Simple => "Flat top-level folders (Images, Documents, Archives, Videos)",
+            Self::Minimal => {
+                "Compact 6 folders (Images, Documents, Videos, Audio, Archives, Installers)"
+            }
+        }
+    }
+
+    /// Generate the extension-to-folder rule map for this preset.
+    pub fn rules(self) -> BTreeMap<String, String> {
+        match self {
+            Self::Balanced => default_rules(),
+            Self::Simple => simple_rules(),
+            Self::Minimal => minimal_rules(),
+        }
+    }
+}
+
+impl FromStr for RulePreset {
+    type Err = CoreError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "balanced" | "default" | "detailed" => Ok(Self::Balanced),
+            "simple" | "flat" => Ok(Self::Simple),
+            "minimal" | "compact" | "basic" => Ok(Self::Minimal),
+            other => Err(CoreError::InvalidConfig(format!(
+                "unknown preset {other:?} (expected: balanced, simple, or minimal)"
+            ))),
+        }
+    }
+}
+
+/// Supported scalar configuration keys with plain-English descriptions.
+pub const CONFIG_KEYS: &[(&str, &str)] = &[
+    ("mode", "Watchdog mode: hybrid or timer"),
+    ("interval", "Sweep interval (e.g. 5m, 7m, 10m, 30m, 1h)"),
+    ("min_age", "Quiet period before sorting (e.g. 3m, 30s, 0s)"),
+    (
+        "stability_check",
+        "Require unchanged size/mtime across ticks (true/false)",
+    ),
+    (
+        "fallback_dir",
+        "Folder for unknown files (e.g. Miscellaneous, or \"none\" to leave unsorted)",
+    ),
+    (
+        "conflict_strategy",
+        "When destination exists: rename or skip",
+    ),
+    (
+        "dry_run",
+        "Preview moves without touching disk (true/false)",
+    ),
+    (
+        "journal_enabled",
+        "Record moves for undo rollback (true/false)",
+    ),
+    (
+        "case_insensitive_collisions",
+        "Case-insensitive collision checks (true/false)",
+    ),
+    (
+        "check_locks",
+        "Skip files locked/in-use by another app (true/false)",
+    ),
+    (
+        "dirty_set_cap",
+        "Max hybrid dirty queue size before full rescan",
+    ),
+    (
+        "ignore.dotfiles",
+        "Skip dotfiles like .env and .gitignore (true/false)",
+    ),
+    (
+        "ignore.symlinks",
+        "Skip symlinks and reparse points (true/false)",
+    ),
+    (
+        "update.enabled",
+        "Check GitHub Releases for updates (true/false)",
+    ),
+    (
+        "update.auto_install",
+        "Auto-install verified updates (true/false)",
+    ),
+    (
+        "update.check_interval",
+        "Update check cadence (e.g. 24h, 7d)",
+    ),
+    ("update.repo", "GitHub release repo (owner/repo)"),
+];
+
 /// Top-level `config.toml` schema.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -49,10 +178,28 @@ pub struct Config {
     pub general: GeneralConfig,
     /// Ignore rules for active downloads, hidden files, and temporary artifacts.
     pub ignore: IgnoreConfig,
+    /// Optional background update checks and self-update behavior.
+    pub update: UpdateConfig,
     /// Directories to watch and sort.
     pub watch: Vec<WatchConfig>,
     /// Extension and compound-extension category mappings (`ext -> relative/folder`).
     pub rules: BTreeMap<String, String>,
+}
+
+/// Settings controlling automatic update checks and binary self-updates.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdateConfig {
+    /// Check GitHub Releases periodically while the daemon runs.
+    pub enabled: bool,
+    /// Automatically download, SHA-256 verify, and install updates when found.
+    /// When `false`, the daemon only logs that a newer release is available.
+    pub auto_install: bool,
+    /// Minimum time between GitHub Release checks (default `24h`).
+    #[serde(with = "duration::serde_positive")]
+    pub check_interval: Duration,
+    /// GitHub repository in `owner/repo` format.
+    pub repo: String,
 }
 
 /// General scheduling, safety, and execution settings.
@@ -139,11 +286,23 @@ impl Default for IgnoreConfig {
     }
 }
 
+impl Default for UpdateConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            auto_install: true,
+            check_interval: Duration::from_secs(DEFAULT_UPDATE_CHECK_INTERVAL_SECS),
+            repo: DEFAULT_UPDATE_REPO.to_string(),
+        }
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
             general: GeneralConfig::default(),
             ignore: IgnoreConfig::default(),
+            update: UpdateConfig::default(),
             watch: vec![WatchConfig {
                 path: "~/Downloads".to_string(),
                 recursive: false,
@@ -177,6 +336,264 @@ impl Config {
         }
     }
 
+    /// Validate and persist this configuration to `path`, creating parent directories as needed.
+    pub fn save_to_path(&self, path: &Path) -> Result<(), CoreError> {
+        self.validate()?;
+        let rendered = starter_toml(self)?;
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent).map_err(|source| CoreError::Io {
+                    path: parent.to_path_buf(),
+                    source,
+                })?;
+            }
+        }
+        fs::write(path, rendered).map_err(|source| CoreError::Io {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        Ok(())
+    }
+
+    /// Read a single scalar setting by canonical key (e.g. `interval`, `ignore.dotfiles`).
+    pub fn get_value(&self, key: &str) -> Result<String, CoreError> {
+        let value = match key.trim().to_ascii_lowercase().as_str() {
+            "mode" => match self.general.mode {
+                WatchMode::Hybrid => "hybrid".to_string(),
+                WatchMode::Timer => "timer".to_string(),
+            },
+            "interval" => duration::format_duration(self.general.interval),
+            "min_age" => duration::format_duration(self.general.min_age),
+            "stability_check" => self.general.stability_check.to_string(),
+            "fallback_dir" => self.general.fallback_dir.clone(),
+            "conflict_strategy" => match self.general.conflict_strategy {
+                ConflictStrategy::Rename => "rename".to_string(),
+                ConflictStrategy::Skip => "skip".to_string(),
+            },
+            "dry_run" => self.general.dry_run.to_string(),
+            "journal_enabled" => self.general.journal_enabled.to_string(),
+            "case_insensitive_collisions" => self.general.case_insensitive_collisions.to_string(),
+            "check_locks" => self.general.check_locks.to_string(),
+            "dirty_set_cap" => self.general.dirty_set_cap.to_string(),
+            "ignore.dotfiles" => self.ignore.dotfiles.to_string(),
+            "ignore.symlinks" => self.ignore.symlinks.to_string(),
+            "update.enabled" => self.update.enabled.to_string(),
+            "update.auto_install" => self.update.auto_install.to_string(),
+            "update.check_interval" => duration::format_duration(self.update.check_interval),
+            "update.repo" => self.update.repo.clone(),
+            other => {
+                return Err(CoreError::InvalidConfig(format!(
+                    "unknown config key {other:?}; run `filesortify config show` or `filesortify config set --help` to see valid keys"
+                )));
+            }
+        };
+        Ok(value)
+    }
+
+    /// Update and validate a single scalar setting by canonical key.
+    pub fn set_value(&mut self, key: &str, value: &str) -> Result<(), CoreError> {
+        let mut candidate = self.clone();
+        let trimmed = value.trim();
+        match key.trim().to_ascii_lowercase().as_str() {
+            "mode" => {
+                candidate.general.mode = match trimmed.to_ascii_lowercase().as_str() {
+                    "hybrid" => WatchMode::Hybrid,
+                    "timer" => WatchMode::Timer,
+                    other => {
+                        return Err(CoreError::InvalidConfig(format!(
+                            "invalid mode {other:?} (expected: hybrid or timer)"
+                        )));
+                    }
+                };
+            }
+            "interval" => candidate.general.interval = duration::parse_duration(trimmed)?,
+            "min_age" => candidate.general.min_age = duration::parse_duration_allow_zero(trimmed)?,
+            "stability_check" => candidate.general.stability_check = parse_bool_arg(key, trimmed)?,
+            "fallback_dir" => {
+                if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
+                    candidate.general.fallback_dir.clear();
+                } else {
+                    candidate.general.fallback_dir = trimmed.to_string();
+                }
+            }
+            "conflict_strategy" => {
+                candidate.general.conflict_strategy = match trimmed.to_ascii_lowercase().as_str() {
+                    "rename" => ConflictStrategy::Rename,
+                    "skip" => ConflictStrategy::Skip,
+                    other => {
+                        return Err(CoreError::InvalidConfig(format!(
+                            "invalid conflict_strategy {other:?} (expected: rename or skip)"
+                        )));
+                    }
+                };
+            }
+            "dry_run" => candidate.general.dry_run = parse_bool_arg(key, trimmed)?,
+            "journal_enabled" => candidate.general.journal_enabled = parse_bool_arg(key, trimmed)?,
+            "case_insensitive_collisions" => {
+                candidate.general.case_insensitive_collisions = parse_bool_arg(key, trimmed)?;
+            }
+            "check_locks" => candidate.general.check_locks = parse_bool_arg(key, trimmed)?,
+            "dirty_set_cap" => {
+                candidate.general.dirty_set_cap = trimmed.parse::<usize>().map_err(|_| {
+                    CoreError::InvalidConfig(format!(
+                        "dirty_set_cap must be a positive integer, got {trimmed:?}"
+                    ))
+                })?;
+            }
+            "ignore.dotfiles" => candidate.ignore.dotfiles = parse_bool_arg(key, trimmed)?,
+            "ignore.symlinks" => candidate.ignore.symlinks = parse_bool_arg(key, trimmed)?,
+            "update.enabled" => candidate.update.enabled = parse_bool_arg(key, trimmed)?,
+            "update.auto_install" => {
+                candidate.update.auto_install = parse_bool_arg(key, trimmed)?;
+            }
+            "update.check_interval" => {
+                candidate.update.check_interval = duration::parse_duration(trimmed)?;
+            }
+            "update.repo" => candidate.update.repo = trimmed.to_string(),
+            other => {
+                return Err(CoreError::InvalidConfig(format!(
+                    "unknown config key {other:?}; valid keys: {}",
+                    CONFIG_KEYS
+                        .iter()
+                        .map(|(k, _)| *k)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )));
+            }
+        }
+        candidate.validate()?;
+        *self = candidate;
+        Ok(())
+    }
+
+    /// Add or update an extension rule after normalizing and validating both sides.
+    ///
+    /// Returns the normalized `(extension, category)`.
+    pub fn set_rule(&mut self, ext: &str, category: &str) -> Result<(String, String), CoreError> {
+        let norm_ext = ext.trim().trim_start_matches('.').to_ascii_lowercase();
+        let norm_cat = category.trim().to_string();
+        if norm_ext.is_empty() {
+            return Err(CoreError::InvalidConfig(
+                "extension cannot be empty (e.g. \"webp\" or \"tar.gz\")".to_string(),
+            ));
+        }
+        validate_relative_category_path(&norm_cat, &format!("rules.{norm_ext}"))?;
+        let mut candidate = self.clone();
+        candidate.rules.insert(norm_ext.clone(), norm_cat.clone());
+        candidate.validate()?;
+        *self = candidate;
+        Ok((norm_ext, norm_cat))
+    }
+
+    /// Remove an extension rule (normalizing leading dots and case).
+    pub fn remove_rule(&mut self, ext: &str) -> Option<String> {
+        let norm_ext = ext.trim().trim_start_matches('.').to_ascii_lowercase();
+        self.rules.remove(&norm_ext)
+    }
+
+    /// Replace the rule map with a built-in [`RulePreset`].
+    pub fn apply_preset(&mut self, preset: RulePreset) {
+        self.rules = preset.rules();
+    }
+
+    /// Add a watched directory (or update its `recursive` flag if already listed).
+    ///
+    /// Returns `true` if a new entry was inserted, `false` if an existing entry matched.
+    pub fn add_watch_dir(&mut self, path: &str, recursive: bool) -> Result<bool, CoreError> {
+        let trimmed = path.trim();
+        if trimmed.is_empty() {
+            return Err(CoreError::InvalidConfig(
+                "watched directory path cannot be empty".to_string(),
+            ));
+        }
+        let target_expanded = expand_tilde(trimmed);
+        if let Some(existing) = self
+            .watch
+            .iter_mut()
+            .find(|w| w.path == trimmed || expand_tilde(&w.path) == target_expanded)
+        {
+            existing.recursive = recursive;
+            return Ok(false);
+        }
+        self.watch.push(WatchConfig {
+            path: trimmed.to_string(),
+            recursive,
+        });
+        Ok(true)
+    }
+
+    /// Remove a watched directory matching either the raw string or tilde-expanded path.
+    pub fn remove_watch_dir(&mut self, path: &str) -> bool {
+        let trimmed = path.trim();
+        let target_expanded = expand_tilde(trimmed);
+        let before = self.watch.len();
+        self.watch
+            .retain(|w| w.path != trimmed && expand_tilde(&w.path) != target_expanded);
+        self.watch.len() != before
+    }
+
+    /// Add an ignored extension (case-insensitive, leading dot stripped).
+    ///
+    /// Returns `true` if newly added, `false` if already present.
+    pub fn add_ignore_extension(&mut self, ext: &str) -> Result<bool, CoreError> {
+        let norm = ext.trim().trim_start_matches('.').to_ascii_lowercase();
+        if norm.is_empty() {
+            return Err(CoreError::InvalidConfig(
+                "ignored extension cannot be empty".to_string(),
+            ));
+        }
+        if self
+            .ignore
+            .extensions
+            .iter()
+            .any(|e| e.trim().trim_start_matches('.').eq_ignore_ascii_case(&norm))
+        {
+            return Ok(false);
+        }
+        self.ignore.extensions.push(norm);
+        Ok(true)
+    }
+
+    /// Remove an ignored extension. Returns `true` if removed.
+    pub fn remove_ignore_extension(&mut self, ext: &str) -> bool {
+        let norm = ext.trim().trim_start_matches('.').to_ascii_lowercase();
+        let before = self.ignore.extensions.len();
+        self.ignore
+            .extensions
+            .retain(|e| !e.trim().trim_start_matches('.').eq_ignore_ascii_case(&norm));
+        self.ignore.extensions.len() != before
+    }
+
+    /// Add an ignored filename glob pattern (e.g. `*.bak`).
+    ///
+    /// Returns `true` if newly added, `false` if already present.
+    pub fn add_ignore_glob(&mut self, pattern: &str) -> Result<bool, CoreError> {
+        let norm = pattern.trim().to_string();
+        if norm.is_empty() {
+            return Err(CoreError::InvalidConfig(
+                "ignore glob pattern cannot be empty".to_string(),
+            ));
+        }
+        if self
+            .ignore
+            .globs
+            .iter()
+            .any(|g| g.eq_ignore_ascii_case(&norm))
+        {
+            return Ok(false);
+        }
+        self.ignore.globs.push(norm);
+        Ok(true)
+    }
+
+    /// Remove an ignored filename glob pattern. Returns `true` if removed.
+    pub fn remove_ignore_glob(&mut self, pattern: &str) -> bool {
+        let norm = pattern.trim();
+        let before = self.ignore.globs.len();
+        self.ignore.globs.retain(|g| !g.eq_ignore_ascii_case(norm));
+        self.ignore.globs.len() != before
+    }
+
     /// Validate durations, watch targets, glob patterns, and safe relative category paths.
     pub fn validate(&self) -> Result<(), CoreError> {
         if self.general.interval.is_zero() {
@@ -208,6 +625,12 @@ impl Config {
                 )));
             }
         }
+        if self.update.check_interval.is_zero() {
+            return Err(CoreError::InvalidConfig(
+                "update.check_interval must be greater than zero".to_string(),
+            ));
+        }
+        validate_github_repo(&self.update.repo)?;
         let _ = RuleSet::compile(&self.rules, &self.ignore)?;
         Ok(())
     }
@@ -231,10 +654,42 @@ impl Config {
     }
 }
 
+fn parse_bool_arg(key: &str, value: &str) -> Result<bool, CoreError> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "true" | "yes" | "on" | "1" => Ok(true),
+        "false" | "no" | "off" | "0" => Ok(false),
+        other => Err(CoreError::InvalidConfig(format!(
+            "invalid boolean value {other:?} for {key} (expected: true/false, yes/no, or on/off)"
+        ))),
+    }
+}
+
 fn first_segment(rel: &str) -> Option<&str> {
     rel.split(['/', '\\'])
         .map(str::trim)
         .find(|seg| !seg.is_empty())
+}
+
+fn validate_github_repo(repo: &str) -> Result<(), CoreError> {
+    let mut parts = repo.split('/');
+    let (Some(owner), Some(name), None) = (parts.next(), parts.next(), parts.next()) else {
+        return Err(CoreError::InvalidConfig(format!(
+            "update.repo must be in \"owner/repo\" format, got {repo:?}"
+        )));
+    };
+    let valid_part = |s: &str| {
+        !s.is_empty()
+            && s != "."
+            && s != ".."
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    };
+    if !valid_part(owner) || !valid_part(name) {
+        return Err(CoreError::InvalidConfig(format!(
+            "update.repo contains invalid characters, got {repo:?}"
+        )));
+    }
+    Ok(())
 }
 
 fn validate_relative_category_path(value: &str, field: &str) -> Result<(), CoreError> {
@@ -645,6 +1100,87 @@ pub fn default_rules() -> BTreeMap<String, String> {
         .collect()
 }
 
+/// Flat single-level rule map derived from [`default_rules`].
+pub fn simple_rules() -> BTreeMap<String, String> {
+    default_rules()
+        .into_iter()
+        .map(|(ext, dest)| {
+            let top = first_segment(&dest).unwrap_or(dest.as_str()).to_string();
+            (ext, top)
+        })
+        .collect()
+}
+
+/// Compact 6-category rule map covering the most common file types.
+pub fn minimal_rules() -> BTreeMap<String, String> {
+    let entries: &[(&str, &str)] = &[
+        // Images
+        ("jpg", "Images"),
+        ("jpeg", "Images"),
+        ("png", "Images"),
+        ("gif", "Images"),
+        ("webp", "Images"),
+        ("heic", "Images"),
+        ("svg", "Images"),
+        ("bmp", "Images"),
+        ("tiff", "Images"),
+        ("ico", "Images"),
+        // Documents
+        ("pdf", "Documents"),
+        ("doc", "Documents"),
+        ("docx", "Documents"),
+        ("odt", "Documents"),
+        ("rtf", "Documents"),
+        ("txt", "Documents"),
+        ("md", "Documents"),
+        ("xls", "Documents"),
+        ("xlsx", "Documents"),
+        ("csv", "Documents"),
+        ("ppt", "Documents"),
+        ("pptx", "Documents"),
+        ("epub", "Documents"),
+        // Videos
+        ("mp4", "Videos"),
+        ("mkv", "Videos"),
+        ("mov", "Videos"),
+        ("avi", "Videos"),
+        ("webm", "Videos"),
+        ("wmv", "Videos"),
+        ("m4v", "Videos"),
+        // Audio
+        ("mp3", "Audio"),
+        ("wav", "Audio"),
+        ("flac", "Audio"),
+        ("m4a", "Audio"),
+        ("aac", "Audio"),
+        ("ogg", "Audio"),
+        ("opus", "Audio"),
+        // Archives
+        ("zip", "Archives"),
+        ("rar", "Archives"),
+        ("7z", "Archives"),
+        ("tar", "Archives"),
+        ("tar.gz", "Archives"),
+        ("tgz", "Archives"),
+        ("tar.xz", "Archives"),
+        ("tar.zst", "Archives"),
+        ("gz", "Archives"),
+        // Installers
+        ("exe", "Installers"),
+        ("msi", "Installers"),
+        ("deb", "Installers"),
+        ("rpm", "Installers"),
+        ("appimage", "Installers"),
+        ("pkg.tar.zst", "Installers"),
+        ("dmg", "Installers"),
+        ("apk", "Installers"),
+    ];
+    entries
+        .iter()
+        .map(|(ext, dest)| ((*ext).to_string(), (*dest).to_string()))
+        .collect()
+}
+
 /// Render a well-commented starter `config.toml` with the validated default configuration.
 pub fn starter_toml(config: &Config) -> Result<String, CoreError> {
     let body = toml::to_string_pretty(config)
@@ -749,5 +1285,95 @@ mod tests {
         let mut cfg = Config::default();
         cfg.rules.insert("pdf".to_string(), "a/../b".to_string());
         assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn update_config_defaults_and_backward_compat() {
+        let cfg = Config::default();
+        assert!(cfg.update.enabled);
+        assert!(cfg.update.auto_install);
+        assert_eq!(cfg.update.check_interval, Duration::from_secs(86_400));
+        assert_eq!(cfg.update.repo, "Keval144/FileSortify");
+
+        // Legacy configs without [update] still deserialize cleanly with defaults.
+        let minimal = r#"
+[general]
+interval = "7m"
+"#;
+        let parsed: Config = toml::from_str(minimal).unwrap();
+        assert_eq!(parsed.update, UpdateConfig::default());
+        assert!(parsed.validate().is_ok());
+    }
+
+    #[test]
+    fn rejects_invalid_update_repo_and_interval() {
+        for bad_repo in [
+            "",
+            "just-owner",
+            "a/b/c",
+            "https://github.com/a/b",
+            "../repo",
+            "owner/..",
+            "owner/bad repo",
+        ] {
+            let mut cfg = Config::default();
+            cfg.update.repo = bad_repo.to_string();
+            assert!(cfg.validate().is_err(), "expected error for {bad_repo:?}");
+        }
+
+        let mut cfg = Config::default();
+        cfg.update.check_interval = Duration::ZERO;
+        assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn config_customization_helpers_and_presets_work() {
+        let mut cfg = Config::default();
+        cfg.set_value("interval", "10m").unwrap();
+        assert_eq!(cfg.get_value("interval").unwrap(), "10m");
+        cfg.set_value("min_age", "0s").unwrap();
+        assert_eq!(cfg.get_value("min_age").unwrap(), "0s");
+        cfg.set_value("mode", "timer").unwrap();
+        assert_eq!(cfg.general.mode, WatchMode::Timer);
+        cfg.set_value("fallback_dir", "none").unwrap();
+        assert_eq!(cfg.general.fallback_dir, "");
+        cfg.set_value("conflict_strategy", "skip").unwrap();
+        assert_eq!(cfg.general.conflict_strategy, ConflictStrategy::Skip);
+        cfg.set_value("ignore.dotfiles", "no").unwrap();
+        assert!(!cfg.ignore.dotfiles);
+        assert!(cfg.set_value("unknown_key", "1").is_err());
+        assert!(cfg.set_value("interval", "0s").is_err());
+
+        // Rule CRUD
+        let (ext, cat) = cfg.set_rule(".WEBP", "Custom/WebP").unwrap();
+        assert_eq!(ext, "webp");
+        assert_eq!(cat, "Custom/WebP");
+        assert!(cfg.set_rule("bad", "../escape").is_err());
+        assert_eq!(cfg.remove_rule(".webp").as_deref(), Some("Custom/WebP"));
+
+        // Presets
+        cfg.apply_preset(RulePreset::Simple);
+        assert_eq!(cfg.rules.get("pdf").map(String::as_str), Some("Documents"));
+        cfg.apply_preset(RulePreset::Minimal);
+        assert!(cfg.rules.len() < default_rules().len());
+        cfg.apply_preset(RulePreset::Balanced);
+        assert_eq!(
+            cfg.rules.get("pdf").map(String::as_str),
+            Some("Documents/PDF")
+        );
+
+        // Watch folders
+        assert!(cfg.add_watch_dir("~/Desktop", false).unwrap());
+        assert!(!cfg.add_watch_dir("~/Desktop", true).unwrap());
+        assert!(cfg.remove_watch_dir("~/Desktop"));
+        assert!(!cfg.remove_watch_dir("~/Desktop"));
+
+        // Ignore lists
+        assert!(cfg.add_ignore_extension(".bak").unwrap());
+        assert!(!cfg.add_ignore_extension("BAK").unwrap());
+        assert!(cfg.remove_ignore_extension("bak"));
+        assert!(cfg.add_ignore_glob("*.tmp2").unwrap());
+        assert!(!cfg.add_ignore_glob("*.TMP2").unwrap());
+        assert!(cfg.remove_ignore_glob("*.tmp2"));
     }
 }

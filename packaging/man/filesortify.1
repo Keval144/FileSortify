@@ -85,8 +85,11 @@ Perform a single sweep. Ideal for one\-shot execution via
 Uses \fImin_age\fR, ignore rules, and lock checks without requiring a prior
 daemon tick.
 .TP
-.BR watch " [" \-\-interval " " \fIDUR\fR ] " [" \-\-mode " " hybrid | timer ] " [" \-\-dir " " \fIPATH\fR ]... " [" \-\-dry\-run "] [" \-\-json "] [" \-\-max\-ticks " " \fIN\fR ]
-Run the headless background watchdog daemon.
+.BR watch " [" \-\-interval " " \fIDUR\fR ] " [" \-\-mode " " hybrid | timer ] " [" \-\-dir " " \fIPATH\fR ]... " [" \-\-dry\-run "] [" \-\-json "] [" \-\-max\-ticks " " \fIN\fR ] " [" \-\-no\-auto\-update ]
+Run the headless background watchdog daemon. Periodically checks GitHub
+Releases (default every \fB24h\fR) and atomically self\-updates standalone
+installs after SHA\-256 verification. Pass \fB\-\-no\-auto\-update\fR or set
+\fB[update] enabled = false\fR in \fIconfig.toml\fR to disable.
 .RS
 .TP
 .B hybrid
@@ -99,6 +102,13 @@ watcher failure or overflow.
 Holds zero OS watch descriptors; sleeps until the next tick and performs one
 top\-level directory scan.
 .RE
+.TP
+.BR update " [" \-\-check "] [" \-\-force "] [" \-\-json ]
+Check GitHub Releases for a newer version of FileSortify and, unless
+\fB\-\-check\fR is passed, download, verify \fBSHA256SUMS.txt\fR, and
+atomically replace the executable (plus sibling \fBfilesortify\-tui\fR if
+present). Package\-manager and Cargo installs print an upgrade hint unless
+\fB\-\-force\fR is passed.
 .TP
 .B tui
 Launch the optional interactive terminal UI (\fBfilesortify\-tui\fR),
@@ -175,6 +185,9 @@ User configuration on Linux (or \fI$XDG_CONFIG_HOME/filesortify/config.toml\fR;
 Append\-only JSONL undo journal (or \fI$XDG_STATE_HOME/filesortify/journal.jsonl\fR;
 rotated automatically at 100 batches / 5 MiB).
 .TP
+.I ~/.local/state/filesortify/update\-state.json
+Cached timestamp and version metadata used to rate\-limit automatic update checks.
+.TP
 .I $XDG_RUNTIME_DIR/filesortify.lock
 Single\-instance runtime lockfile preventing duplicate \fBwatch\fR daemons.
 .SH EXAMPLES
@@ -219,6 +232,18 @@ filesortify watch
 filesortify watch \-\-mode hybrid \-\-interval 10m
 filesortify watch \-\-mode timer \-\-interval 5m \-\-dry\-run
 filesortify watch \-\-dir ~/Downloads \-\-max\-ticks 1 \-\-json
+filesortify watch \-\-no\-auto\-update
+.fi
+.RE
+.PP
+Check for or install a verified update from GitHub Releases:
+.PP
+.RS
+.nf
+filesortify update \-\-check
+filesortify update
+filesortify update \-\-check \-\-json
+filesortify update \-\-force
 .fi
 .RE
 .PP

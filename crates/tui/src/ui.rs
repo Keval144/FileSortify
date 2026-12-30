@@ -4,7 +4,7 @@ use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
-    Block, Borders, Cell, List, ListItem, Paragraph, Row, Table, TableState, Tabs, Wrap,
+    Block, Borders, Cell, Clear, List, ListItem, Paragraph, Row, Table, TableState, Tabs, Wrap,
 };
 use ratatui::Frame;
 
@@ -27,8 +27,12 @@ pub fn render(frame: &mut Frame<'_>, app: &App) {
         Tab::Rules => render_rules(frame, app, chunks[1]),
         Tab::Undo => render_undo(frame, app, chunks[1]),
         Tab::Status => render_status(frame, app, chunks[1]),
+        Tab::Settings => render_settings(frame, app, chunks[1]),
     }
     render_footer(frame, app, chunks[2]);
+    if app.show_help {
+        render_help_overlay(frame, frame.area());
+    }
 }
 
 fn render_tabs(frame: &mut Frame<'_>, app: &App, area: Rect) {
@@ -219,7 +223,7 @@ fn render_status(frame: &mut Frame<'_>, app: &App, area: Rect) {
 
     lines.push(Line::from(""));
     lines.push(Line::from(
-        "Keys: Tab/1-4 switch tabs · j/k move · r refresh · s sort now · / filter · a add · d del · w save · u undo · q quit",
+        "Keys: ? help · Tab/1-5 switch tabs · j/k move · r refresh · s sort now · w save · q quit",
     ));
 
     let para = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
@@ -230,9 +234,106 @@ fn render_status(frame: &mut Frame<'_>, app: &App, area: Rect) {
     frame.render_widget(para, area);
 }
 
+fn render_settings(frame: &mut Frame<'_>, app: &App, area: Rect) {
+    let header = Row::new(vec!["Setting", "Value", "Description"]).style(
+        Style::default()
+            .fg(Color::Yellow)
+            .add_modifier(Modifier::BOLD),
+    );
+
+    let rows: Vec<Row<'_>> = app
+        .setting_rows
+        .iter()
+        .map(|row| {
+            Row::new(vec![
+                Cell::from(row.label.clone()).style(Style::default().fg(Color::Cyan)),
+                Cell::from(row.value.clone()).style(Style::default().fg(Color::Green)),
+                Cell::from(row.hint.clone()),
+            ])
+        })
+        .collect();
+
+    let title = " Settings (Enter edit/toggle · a add folder · i add ignore · d remove · w save) ";
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(22),
+            Constraint::Length(22),
+            Constraint::Min(28),
+        ],
+    )
+    .header(header)
+    .block(Block::default().borders(Borders::ALL).title(title))
+    .row_highlight_style(
+        Style::default()
+            .bg(Color::DarkGray)
+            .add_modifier(Modifier::BOLD),
+    );
+
+    let mut state = TableState::default();
+    if !app.setting_rows.is_empty() {
+        state.select(Some(app.setting_selected));
+    }
+    frame.render_stateful_widget(table, area, &mut state);
+}
+
+fn render_help_overlay(frame: &mut Frame<'_>, area: Rect) {
+    let popup_w = area.width.min(72);
+    let popup_h = area.height.min(18);
+    let x = area.x + (area.width.saturating_sub(popup_w)) / 2;
+    let y = area.y + (area.height.saturating_sub(popup_h)) / 2;
+    let rect = Rect::new(x, y, popup_w, popup_h);
+
+    let lines = vec![
+        Line::from(Span::styled(
+            "Global Keys",
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        )),
+        Line::from(
+            "  1-5 / Tab / Shift+Tab   Switch tabs (Preview, Rules, Undo, Status, Settings)",
+        ),
+        Line::from("  j / k or Down / Up      Move selection"),
+        Line::from("  r                       Refresh preview & undo journal"),
+        Line::from("  s                       Sort eligible files now (undoable)"),
+        Line::from("  w                       Save changes to config.toml"),
+        Line::from("  ?                       Toggle this help overlay"),
+        Line::from("  q                       Quit (warns once if unsaved)"),
+        Line::from(""),
+        Line::from(Span::styled(
+            "Tab-Specific Keys",
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        )),
+        Line::from("  Rules    : / filter · a add · e edit · d delete"),
+        Line::from("  Undo     : u undo selected batch"),
+        Line::from("  Settings : Enter edit/toggle/cycle · a add folder · i add ignore · d remove"),
+        Line::from(""),
+        Line::from(Span::styled(
+            "Press ? or Esc to close",
+            Style::default().fg(Color::Cyan),
+        )),
+    ];
+
+    frame.render_widget(Clear, rect);
+    let help = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .title(" FileSortify TUI Help "),
+    );
+    frame.render_widget(help, rect);
+}
+
 fn render_footer(frame: &mut Frame<'_>, app: &App, area: Rect) {
+    let edit_setting_title;
     let (title, text, color) = match app.input_mode {
-        InputMode::Normal => (" Status ", app.status_message.as_str(), Color::White),
+        InputMode::Normal => (
+            " Status (? for help) ",
+            app.status_message.as_str(),
+            Color::White,
+        ),
         InputMode::FilterRules => (
             " Filter Rules (Enter apply · Esc cancel) ",
             app.rule_filter.as_str(),
@@ -240,6 +341,27 @@ fn render_footer(frame: &mut Frame<'_>, app: &App, area: Rect) {
         ),
         InputMode::EditRule => (
             " Add/Edit Rule: ext=Category/Subcategory (Enter apply · Esc cancel) ",
+            app.rule_input.as_str(),
+            Color::Green,
+        ),
+        InputMode::EditSetting => {
+            edit_setting_title = format!(
+                " Edit {} (Enter apply · Esc cancel) ",
+                app.editing_setting_key.unwrap_or("setting")
+            );
+            (
+                edit_setting_title.as_str(),
+                app.rule_input.as_str(),
+                Color::Cyan,
+            )
+        }
+        InputMode::AddFolder => (
+            " Add Watched Folder, e.g. ~/Desktop (Enter add · Esc cancel) ",
+            app.rule_input.as_str(),
+            Color::Green,
+        ),
+        InputMode::AddIgnore => (
+            " Add Ignore Extension (bak) or Glob (*.tmp2) (Enter add · Esc cancel) ",
             app.rule_input.as_str(),
             Color::Green,
         ),

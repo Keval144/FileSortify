@@ -1,6 +1,7 @@
 //! `eframe`/`egui` renderer for `filesortify-gui`.
 
 use eframe::egui::{self, Color32, RichText, TextureHandle, TextureOptions};
+use filesortify_core::config::{ConflictStrategy, RulePreset, WatchMode};
 use filesortify_core::duration::format_duration;
 use filesortify_core::fs_real::{RealClock, StdFsAdapter};
 
@@ -65,6 +66,7 @@ impl eframe::App for FileSortifyGuiApp {
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut self.state.tab, Tab::Preview, "Preview");
                 ui.selectable_value(&mut self.state.tab, Tab::Rules, "Rules");
+                ui.selectable_value(&mut self.state.tab, Tab::Settings, "Settings");
                 ui.selectable_value(&mut self.state.tab, Tab::Undo, "Undo");
                 ui.selectable_value(&mut self.state.tab, Tab::Status, "Status");
             });
@@ -90,6 +92,7 @@ impl eframe::App for FileSortifyGuiApp {
         egui::CentralPanel::default().show(ctx, |ui| match self.state.tab {
             Tab::Preview => self.render_preview(ui),
             Tab::Rules => self.render_rules(ui),
+            Tab::Settings => self.render_settings(ui),
             Tab::Undo => self.render_undo(ui),
             Tab::Status => self.render_status(ui),
         });
@@ -210,6 +213,191 @@ impl FileSortifyGuiApp {
         if let Some(ext) = to_delete {
             self.state.delete_rule(&ext);
         }
+    }
+
+    fn render_settings(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.heading("Customize FileSortify");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Save config.toml").clicked() {
+                        self.state.save_config();
+                    }
+                });
+            });
+            ui.separator();
+
+            egui::Grid::new("settings_general")
+                .num_columns(2)
+                .spacing([16.0, 6.0])
+                .show(ui, |ui| {
+                    ui.strong("Watch mode");
+                    ui.horizontal(|ui| {
+                        let mut mode = self.state.config.general.mode;
+                        ui.radio_value(&mut mode, WatchMode::Hybrid, "Hybrid (watcher)");
+                        ui.radio_value(&mut mode, WatchMode::Timer, "Timer (0 MB idle)");
+                        self.state.set_mode(mode);
+                    });
+                    ui.end_row();
+
+                    ui.strong("Sweep interval");
+                    if ui
+                        .add(
+                            egui::TextEdit::singleline(&mut self.state.interval_input)
+                                .hint_text("7m")
+                                .desired_width(100.0),
+                        )
+                        .changed()
+                    {
+                        self.state.rules_dirty = true;
+                    }
+                    ui.end_row();
+
+                    ui.strong("Quiet period (min_age)");
+                    if ui
+                        .add(
+                            egui::TextEdit::singleline(&mut self.state.min_age_input)
+                                .hint_text("3m")
+                                .desired_width(100.0),
+                        )
+                        .changed()
+                    {
+                        self.state.rules_dirty = true;
+                    }
+                    ui.end_row();
+
+                    ui.strong("Fallback folder");
+                    if ui
+                        .add(
+                            egui::TextEdit::singleline(&mut self.state.fallback_input)
+                                .hint_text("Miscellaneous (or none)")
+                                .desired_width(180.0),
+                        )
+                        .changed()
+                    {
+                        self.state.rules_dirty = true;
+                    }
+                    ui.end_row();
+
+                    ui.strong("Conflict strategy");
+                    ui.horizontal(|ui| {
+                        let prev = self.state.config.general.conflict_strategy;
+                        ui.radio_value(
+                            &mut self.state.config.general.conflict_strategy,
+                            ConflictStrategy::Rename,
+                            "Rename (file (1).ext)",
+                        );
+                        ui.radio_value(
+                            &mut self.state.config.general.conflict_strategy,
+                            ConflictStrategy::Skip,
+                            "Skip",
+                        );
+                        if self.state.config.general.conflict_strategy != prev {
+                            self.state.rules_dirty = true;
+                        }
+                    });
+                    ui.end_row();
+                });
+
+            ui.add_space(6.0);
+            if ui
+                .checkbox(
+                    &mut self.state.config.ignore.dotfiles,
+                    "Ignore dotfiles (.env, .gitignore)",
+                )
+                .changed()
+            {
+                self.state.rules_dirty = true;
+            }
+            if ui
+                .checkbox(&mut self.state.config.ignore.symlinks, "Ignore symlinks")
+                .changed()
+            {
+                self.state.rules_dirty = true;
+            }
+            if ui
+                .checkbox(
+                    &mut self.state.config.general.journal_enabled,
+                    "Record undo journal",
+                )
+                .changed()
+            {
+                self.state.rules_dirty = true;
+            }
+            if ui
+                .checkbox(
+                    &mut self.state.config.update.enabled,
+                    "Check for updates automatically",
+                )
+                .changed()
+            {
+                self.state.rules_dirty = true;
+            }
+
+            ui.separator();
+            ui.strong("Rule Layout Presets");
+            ui.horizontal(|ui| {
+                for preset in RulePreset::ALL {
+                    if ui.button(preset.as_str()).clicked() {
+                        self.state.apply_preset(preset);
+                    }
+                }
+            });
+
+            ui.separator();
+            ui.strong("Watched Folders");
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.state.folder_input)
+                        .hint_text("~/Desktop")
+                        .desired_width(240.0),
+                );
+                if ui.button("Add Folder").clicked() {
+                    self.state.add_folder();
+                }
+            });
+            let mut folder_to_remove: Option<String> = None;
+            for w in &self.state.config.watch {
+                ui.horizontal(|ui| {
+                    ui.monospace(&w.path);
+                    if ui.small_button("Remove").clicked() {
+                        folder_to_remove = Some(w.path.clone());
+                    }
+                });
+            }
+            if let Some(p) = folder_to_remove {
+                self.state.remove_folder(&p);
+            }
+
+            ui.separator();
+            ui.strong("Ignore List (extensions or globs)");
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.state.ignore_input)
+                        .hint_text("bak or *.tmp2")
+                        .desired_width(200.0),
+                );
+                if ui.button("Add Ignore").clicked() {
+                    self.state.add_ignore();
+                }
+            });
+            ui.label(
+                RichText::new(format!(
+                    "Extensions: {}",
+                    self.state.config.ignore.extensions.join(", ")
+                ))
+                .small()
+                .weak(),
+            );
+            ui.label(
+                RichText::new(format!(
+                    "Globs: {}",
+                    self.state.config.ignore.globs.join(", ")
+                ))
+                .small()
+                .weak(),
+            );
+        });
     }
 
     fn render_undo(&mut self, ui: &mut egui::Ui) {
