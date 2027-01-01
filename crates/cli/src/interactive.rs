@@ -69,11 +69,11 @@ pub struct Prompter<R, W> {
     palette: Palette,
 }
 
-impl Prompter<io::BufReader<io::Stdin>, io::Stdout> {
+impl Prompter<io::StdinLock<'static>, io::Stdout> {
     /// Create a prompter bound to standard terminal streams.
     pub fn stdio() -> Self {
         Self {
-            reader: io::BufReader::new(io::stdin()),
+            reader: io::stdin().lock(),
             writer: io::stdout(),
             palette: Palette::detect(),
         }
